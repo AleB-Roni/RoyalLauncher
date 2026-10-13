@@ -1,0 +1,15 @@
+# Build-Ergebnisse
+dist/
+*.exe
+*.zip
+
+# niemals Zugangsdaten oder Dokumente einchecken
+*.rtsz
+*.rtsx
+settings.json
+*.log
+Modules/
+
+# Systemdateien
+.DS_Store
+Thumbs.db

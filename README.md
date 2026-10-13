@@ -1,0 +1,67 @@
+# RoyalLauncher
+
+Schneller Zugriff auf Verbindungen und Credentials aus **Royal TS / Royal Server** – mit Suche über alle Kunden, Kachelansicht, Favoriten und direktem Start von RDP-, SSH- und Web-Verbindungen.
+
+> ⚠️ Das Tool verarbeitet Zugangsdaten. Repository bitte **privat** halten.
+
+## Download
+
+Fertige Versionen liegen unter **Releases** als ZIP:
+
+| Inhalt | Zweck |
+|---|---|
+| `RoyalLauncher.exe` | das Programm |
+| `Modules\` | Royal-PowerShell-Module – damit muss auf dem PC nichts installiert werden |
+| `README.md` | diese Anleitung |
+
+ZIP entpacken (z. B. nach `C:\Tools\RoyalLauncher\`) und `RoyalLauncher.exe` starten.
+
+Da die EXE nicht signiert ist, kann Windows SmartScreen beim ersten Start warnen → *Weitere Informationen* → *Trotzdem ausführen*. Manche Virenscanner melden mit PS2EXE gebaute Programme fälschlich; dann alternativ `Start-RoyalLauncher.cmd` aus dem Quellcode nutzen.
+
+## Neue Version veröffentlichen
+
+1. Änderungen in `src/RoyalLauncher.ps1` vornehmen.
+2. **Doppelklick** auf `GitHub-Upload.command` (Mac) bzw. `GitHub-Upload.cmd` (Windows).
+3. Kurz beschreiben, was geändert wurde, und bei der Frage nach der Version z. B. `1.7.1` eingeben.
+4. GitHub baut die EXE automatisch (Reiter **Actions**, ca. 2–3 Minuten) und legt sie unter **Releases** ab.
+
+Ohne Versionsnummer wird nur hochgeladen; die EXE gibt es dann als Build-Ergebnis im jeweiligen Actions-Lauf.
+
+Beim allerersten Upload legt das Skript das private Repo `AleB-Roni/RoyalLauncher` an (mit GitHub-CLI `gh`) oder fragt nach der Repo-URL.
+
+## Lokal bauen (Windows)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build\Build-Exe.ps1 -Version 1.7.0 -IncludeModules
+```
+
+oder Doppelklick auf `Build-Exe.cmd`. Ergebnis liegt in `dist\`.
+
+## Sicherheit
+
+| Was | Wie es geschützt ist |
+|---|---|
+| Dokumente vom Royal Server | werden nur im Arbeitsspeicher gehalten. Das Royal-Modul kann nur aus einer Datei lesen – diese liegt Millisekunden in einem **EFS-verschlüsselten** Arbeitsordner (`%LOCALAPPDATA%\RoyalLauncher\work`), ist als temporär markiert und wird danach **mit Nullen überschrieben und gelöscht**. Reste nach einem Absturz werden beim nächsten Start entfernt. |
+| Zwischenspeicher der Favoriten | `%LOCALAPPDATA%\RoyalLauncher\cache`, **DPAPI-verschlüsselt** (nur dein Windows-Benutzer auf diesem PC) |
+| Hauptadmin-Passwörter, Dokument-Passwörter | DPAPI-verschlüsselt in den Einstellungen |
+| Royal-Server-Passwort | wird nie gespeichert |
+| RDP-Anmeldung | nur ~45 s im Windows-Anmeldeinformationsspeicher, danach gelöscht |
+| Protokoll `%TEMP%\RoyalLauncher.log` | enthält keine Passwörter und keine Dokumentinhalte |
+
+Ob EFS verfügbar ist (Windows Pro/Enterprise, NTFS), steht beim Start im Protokoll: `Arbeitsordner verschlüsselt (EFS): ja`.
+
+## Aufbau
+
+```
+src/RoyalLauncher.ps1          Programm (WPF / PowerShell 5.1)
+assets/RoyalLauncher.ico       Symbol
+build/Build-Exe.ps1            baut die EXE (PS2EXE)
+.github/workflows/build.yml    automatischer Build bei jedem Push / Release-Tag
+GitHub-Upload.command / .cmd   Doppelklick-Upload nach GitHub
+Start-RoyalLauncher.cmd        ohne EXE direkt aus dem Quellcode starten
+```
+
+## Voraussetzungen
+
+- Windows 10/11 mit Windows PowerShell 5.1 (vorinstalliert)
+- Royal-Module `RoyalServer.PowerShell` und `RoyalDocument.PowerShell` – im Release-ZIP enthalten

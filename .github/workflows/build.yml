@@ -1,0 +1,56 @@
+name: EXE bauen
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v4
+
+      - name: Version bestimmen
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq 'tag') {
+            $v = "${{ github.ref_name }}".TrimStart('v','V')
+          } else {
+            $v = "0.0.${{ github.run_number }}"
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Version: $v"
+
+      # Windows PowerShell 5.1 – die EXE soll genau dort laufen
+      - name: EXE bauen (PS2EXE)
+        shell: powershell
+        run: |
+          .\build\Build-Exe.ps1 -Version "${{ steps.ver.outputs.version }}" -OutDir dist -IncludeModules
+
+      - name: ZIP packen
+        shell: powershell
+        run: |
+          Copy-Item README.md dist\
+          Compress-Archive -Path dist\* -DestinationPath "RoyalLauncher-${{ steps.ver.outputs.version }}.zip" -Force
+
+      - name: Build-Ergebnis hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoyalLauncher-${{ steps.ver.outputs.version }}
+          path: dist/
+          retention-days: 30
+
+      - name: Release veröffentlichen
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: RoyalLauncher-*.zip
+          generate_release_notes: true
