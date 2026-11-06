@@ -12,11 +12,23 @@ Fertige Versionen liegen unter **Releases** als ZIP:
 |---|---|
 | `RoyalLauncher.exe` | das Programm |
 | `Modules\` | Royal-PowerShell-Module – damit muss auf dem PC nichts installiert werden |
+| `wartung\`, `WebView2\` | Wartungstool und eingebetteter Edge für das Wartungsfenster |
 | `README.md` | diese Anleitung |
 
 ZIP entpacken (z. B. nach `C:\Tools\RoyalLauncher\`) und `RoyalLauncher.exe` starten.
 
 Da die EXE nicht signiert ist, kann Windows SmartScreen beim ersten Start warnen → *Weitere Informationen* → *Trotzdem ausführen*. Manche Virenscanner melden mit PS2EXE gebaute Programme fälschlich; dann alternativ `Start-RoyalLauncher.cmd` aus dem Quellcode nutzen.
+
+## Wartung
+
+Der Knopf **Wartung** oben rechts (oder `Strg+M`) öffnet das Wartungstool in einem eigenen Fenster des Launchers.
+
+- Für jedes Gerät der laufenden Wartung sucht der Launcher die passende Royal-Verbindung – nach Gerätename (so wie in Royal TS benannt), Hostname/IP sowie RDP-Host und Web-Link aus der Vorlage. Gesucht wird im Royal-Dokument, dessen Name zum Kunden passt; gibt es keins, in allen geladenen Dokumenten.
+- Der Treffer erscheint als Chip am Gerät: **Klick** verbindet (RDP mit automatischer Anmeldung, Web mit Passwort in der Zwischenablage, SSH), **Rechtsklick** fragt vorher nach dem Konto. Bei mehreren Treffern öffnet der kleine Pfeil daneben die Auswahl.
+- Ist das Kundendokument ein Favorit, aber noch nicht geladen, bietet die Wartung an, es zu laden.
+- Kunden, Vorlagen und laufende Wartungen bleiben in `%LOCALAPPDATA%\RoyalLauncher\WebView2` gespeichert. Daten aus der bisherigen Browser-Version übernimmt man über *Mehr → Backup exportieren* im Browser und *Backup importieren* im Wartungsfenster.
+
+Benötigt die Microsoft Edge WebView2 Runtime (bei Windows 11 und aktuellem Windows 10 vorhanden). Beim Start aus dem Quellcode einmal `build\Build-Exe.ps1 -WebView2Only` ausführen.
 
 ## Neue Version veröffentlichen
 
@@ -54,6 +66,7 @@ Ob EFS verfügbar ist (Windows Pro/Enterprise, NTFS), steht beim Start im Protok
 
 ```
 src/RoyalLauncher.ps1          Programm (WPF / PowerShell 5.1)
+src/wartung/Wartungstool.html  Wartungstool (läuft im Wartungsfenster oder eigenständig im Browser)
 assets/RoyalLauncher.ico       Symbol
 build/Build-Exe.ps1            baut die EXE (PS2EXE)
 .github/workflows/build.yml    automatischer Build bei jedem Push / Release-Tag

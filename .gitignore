@@ -9,6 +9,7 @@ dist/
 settings.json
 *.log
 Modules/
+lib/
 
 # Systemdateien
 .DS_Store

@@ -9,12 +9,22 @@
 
     -IncludeModules legt die Royal-PowerShell-Module zusätzlich in dist\Modules ab
     (portable Variante – auf dem Ziel-PC muss dann nichts installiert werden).
+
+    Für das Wartungsfenster werden immer die WebView2-Bibliotheken (NuGet-Paket Microsoft.Web.WebView2)
+    nach dist\WebView2 und das Wartungstool nach dist\wartung gelegt.
+
+    -WebView2Only lädt nur die WebView2-Bibliotheken nach lib\WebView2 – nötig, wenn RoyalLauncher
+    direkt aus dem Quellcode (Start-RoyalLauncher.cmd) gestartet wird:
+
+        powershell -ExecutionPolicy Bypass -File .\build\Build-Exe.ps1 -WebView2Only
 #>
 [CmdletBinding()]
 param(
     [string]$Version = '0.0.0',
     [string]$OutDir,
-    [switch]$IncludeModules
+    [switch]$IncludeModules,
+    [switch]$WebView2Only,
+    [string]$WebView2Version = '1.0.4078.44'
 )
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -24,6 +34,37 @@ if (-not $OutDir) { $OutDir = Join-Path $root 'dist' }
 if (-not [IO.Path]::IsPathRooted($OutDir)) { $OutDir = Join-Path $root $OutDir }
 $src  = Join-Path $root 'src\RoyalLauncher.ps1'
 $ico  = Join-Path $root 'assets\RoyalLauncher.ico'
+
+# --- WebView2-Bibliotheken (eingebetteter Edge für das Wartungsfenster) aus dem NuGet-Paket holen
+function Install-WebView2 {
+    param([string]$Target)
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("rl_wv2_" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+    try {
+        Write-Host "Lade Microsoft.Web.WebView2 $WebView2Version ..." -ForegroundColor Cyan
+        $zip = Join-Path $tmp 'webview2.zip'
+        Invoke-WebRequest -UseBasicParsing -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$WebView2Version" -OutFile $zip
+        Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $tmp 'pkg') -Force
+        $pkg = Join-Path $tmp 'pkg'
+        if (-not (Test-Path $Target)) { New-Item -ItemType Directory -Path $Target -Force | Out-Null }
+        foreach ($f in 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.Wpf.dll') {
+            Copy-Item -LiteralPath (Join-Path $pkg "lib\net462\$f") -Destination $Target -Force
+        }
+        foreach ($a in 'win-x64', 'win-x86', 'win-arm64') {
+            $d = Join-Path $Target "runtimes\$a\native"
+            New-Item -ItemType Directory -Path $d -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $pkg "runtimes\$a\native\WebView2Loader.dll") -Destination $d -Force
+        }
+    } finally {
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+if ($WebView2Only) {
+    Install-WebView2 (Join-Path $root 'lib\WebView2')
+    Write-Host "Fertig: $(Join-Path $root 'lib\WebView2')" -ForegroundColor Green
+    return
+}
 
 # --- Version normalisieren (PS2EXE erwartet a.b.c.d)
 $clean = ($Version -replace '^[vV]', '') -replace '[^0-9\.]', ''
@@ -81,6 +122,15 @@ try {
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+# --- Wartungsfenster: Wartungstool + WebView2
+Install-WebView2 (Join-Path $OutDir 'WebView2')
+# Prüfen, dass sich die Bibliotheken laden lassen (wie später im Programm)
+foreach ($f in 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.Wpf.dll') { Add-Type -Path (Join-Path $OutDir "WebView2\$f") }
+if (-not ('Microsoft.Web.WebView2.Wpf.WebView2' -as [type])) { throw 'WebView2-Bibliothek nicht ladbar.' }
+$wDir = Join-Path $OutDir 'wartung'
+if (-not (Test-Path $wDir)) { New-Item -ItemType Directory -Path $wDir | Out-Null }
+Copy-Item -Path (Join-Path $root 'src\wartung\*') -Destination $wDir -Recurse -Force
 
 # --- optional: Royal-Module für die portable Variante mitliefern
 if ($IncludeModules) {

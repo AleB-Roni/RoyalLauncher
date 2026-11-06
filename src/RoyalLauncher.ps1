@@ -1162,6 +1162,9 @@ function Build-Index {
             <Button x:Name="BtnTheme" Style="{StaticResource Ghost}" ToolTip="Hell / Dunkel umschalten">
               <TextBlock x:Name="TxtThemeGlyph" Text="&#xE708;" Style="{StaticResource Icon}"/>
             </Button>
+            <Button x:Name="BtnWartung" Style="{StaticResource Ghost}" ToolTip="Wartung">
+              <TextBlock Text="&#xE90F;" Style="{StaticResource Icon}"/>
+            </Button>
             <Button x:Name="BtnSettings" Style="{StaticResource Ghost}" ToolTip="Einstellungen: Hotkeys, Maus, Darstellung">
               <TextBlock Text="&#xE713;" Style="{StaticResource Icon}"/>
             </Button>
@@ -2023,12 +2026,13 @@ $script:HotkeyActions = [ordered]@{
     ZoomReset    = 'Größe zurücksetzen (100 %)'
     ToggleTheme  = 'Hell / Dunkel umschalten'
     OpenSettings = 'Einstellungen öffnen'
+    OpenWartung  = 'Wartungstool öffnen'
 }
 $script:DefaultHotkeys = @{
     Connect = 'Ctrl+Return'; ConnectAs = 'Ctrl+Shift+Return'; ToggleFav = 'Ctrl+D'; ChangeIcon = 'Ctrl+I'; ToggleLayout = 'Ctrl+L'; CopyHost = 'Ctrl+H'; SwitchTab = 'Ctrl+T'
     CopyUser = 'Ctrl+B'; CopyPassword = 'Ctrl+P'; OpenLink = 'Ctrl+O'; FocusSearch = 'Ctrl+F'
     ZoomIn = 'Ctrl+OemPlus'; ZoomOut = 'Ctrl+OemMinus'; ZoomReset = 'Ctrl+D0'
-    ToggleTheme = 'Ctrl+Shift+D'; OpenSettings = 'Ctrl+OemComma'
+    ToggleTheme = 'Ctrl+Shift+D'; OpenSettings = 'Ctrl+OemComma'; OpenWartung = 'Ctrl+M'
 }
 $script:KeyConv  = New-Object System.Windows.Input.KeyGestureConverter
 $script:Gestures = @{}
@@ -2067,6 +2071,7 @@ function Apply-Hotkeys {
     $ui.BtnZoomOut.ToolTip  = "Verkleinern ($(Format-Hotkey (Get-HotkeyString 'ZoomOut')))"
     $ui.BtnTheme.ToolTip    = "Hell / Dunkel ($(Format-Hotkey (Get-HotkeyString 'ToggleTheme')))"
     $ui.BtnSettings.ToolTip = "Einstellungen ($(Format-Hotkey (Get-HotkeyString 'OpenSettings')))"
+    $ui.BtnWartung.ToolTip  = "Wartungstool – Geräte werden automatisch den Royal-Verbindungen zugeordnet ($(Format-Hotkey (Get-HotkeyString 'OpenWartung')))"
     $ui.TxtPlaceholder.Text = "Credentials durchsuchen …  (mehrere Begriffe = UND, $(Format-Hotkey (Get-HotkeyString 'FocusSearch')))"
 }
 
@@ -2089,6 +2094,7 @@ function Invoke-AppAction {
         'ZoomReset'    { Set-Zoom 1.0 }
         'ToggleTheme'  { if ($script:EffectiveTheme -eq 'Dark') { Set-Theme 'Light' } else { Set-Theme 'Dark' }; Save-Settings }
         'OpenSettings' { Show-SettingsDialog }
+        'OpenWartung'  { Show-WartungWindow }
     }
 }
 
@@ -2523,6 +2529,11 @@ function Start-SelectedConnection {
     } else {
         $login = Get-SelectedLogin $c
     }
+    Invoke-ConnStart $c $login
+}
+
+function Invoke-ConnStart {
+    param($c, $login)
     try {
         switch ($c.Proto) {
             'RDP' { Start-Rdp $c $login }
@@ -2533,6 +2544,16 @@ function Start-SelectedConnection {
     } catch {
         Show-Error "Verbindung '$($c.Name)' konnte nicht gestartet werden:`n`n$($_.Exception.Message)"
     }
+}
+
+# Konto ohne Auswahlfeld bestimmen (für Starts aus dem Wartungsfenster) – gleiche Regel wie Update-LoginCombo
+function Get-DefaultLogin {
+    param($c)
+    $ma = Get-MainAdmin $c.DocKey
+    $useMain = if ($settings.DefaultLogin -eq 'Assigned') { -not $c.Cred -and $ma } else { [bool]$ma }
+    if ($useMain) { return (New-Login 'Main' $ma.User (Get-MainAdminPassword $ma) 'Hauptadmin') }
+    if ($c.Cred) { return (Get-LoginFromEntry $c.Cred 'Assigned') }
+    return (New-Login 'None' '' '' 'ohne gespeicherte Anmeldung')
 }
 
 function Start-Rdp {
@@ -4888,6 +4909,289 @@ function Copy-Host {
     Show-Toast "Host kopiert: $($c.Host)"
 }
 
+# ================================================================ Wartung (Wartungstool im eingebetteten Edge/WebView2)
+# Das Wartungstool (HTML) läuft unverändert im Fenster; über chrome.webview-Nachrichten fragt es den Launcher,
+# welche Royal-Verbindung zu einem Gerät gehört, und lässt sie starten. Kein Webserver, kein offener Port.
+$script:WartungHost = 'wartung.royallauncher'
+$script:WartungWin  = $null
+$script:WartungCore = $null
+$script:WebView2Loaded = $false
+
+function Get-AllConnEntries {
+    $all = New-Object System.Collections.ArrayList
+    foreach ($k in @($script:DocCache.Keys)) { $src = $script:DocCache[$k].ConnEntries; if ($src) { [void]$all.AddRange([object[]]$src) } }
+    if ($script:ConnEntries -and -not ($script:DocKey -and $script:DocCache.ContainsKey($script:DocKey))) { [void]$all.AddRange([object[]]$script:ConnEntries) }
+    return [object[]]$all.ToArray()
+}
+
+# "FW-01 (Sophos)" -> "fw01sophos"
+function ConvertTo-MatchKey { param([string]$Text) return ("$Text".ToLowerInvariant() -replace '[^a-z0-9äöüß]', '') }
+
+# Host ohne Protokoll/Port/Pfad; bei Namen nur der erste Teil (fw01.kunde.local -> fw01), IP-Adressen bleiben ganz
+function Get-HostKey {
+    param([string]$Value)
+    if (-not "$Value".Trim()) { return '' }
+    $h = (Split-HostPort $Value 0)[0].ToLowerInvariant()
+    if ($h -match '^\d{1,3}(\.\d{1,3}){3}$') { return $h }
+    return (ConvertTo-MatchKey (($h -split '\.')[0]))
+}
+
+function Get-ConnKey { param($c) return "$($c.DocKey)|$($c.Id)" }
+
+# Dokumente (Kunden), deren Name zum Kundennamen im Wartungstool passt
+function Find-CustomerDocKeys {
+    param([string]$Customer)
+    $ck = ConvertTo-MatchKey $Customer
+    if ($ck.Length -lt 2) { return @() }
+    $keys = foreach ($k in @($script:DocCache.Keys)) {
+        $dk = ConvertTo-MatchKey (($script:DocCache[$k].Name -split '[\\/]')[-1])
+        if ($dk -and ($dk -eq $ck -or $dk.Contains($ck) -or ($dk.Length -ge 3 -and $ck.Contains($dk)))) { $k }
+    }
+    return @($keys)
+}
+
+function Find-CustomerFavorite {
+    param([string]$Customer)
+    $ck = ConvertTo-MatchKey $Customer
+    if ($ck.Length -lt 2) { return $null }
+    foreach ($f in Get-Favorites) {
+        $fk = ConvertTo-MatchKey (([string]$f.Name -split '[\\/]')[-1])
+        if ($fk -and ($fk -eq $ck -or $fk.Contains($ck) -or ($fk.Length -ge 3 -and $ck.Contains($fk)))) { return $f }
+    }
+    return $null
+}
+
+# Punktzahl, wie gut eine Royal-Verbindung zu einem Gerät aus dem Wartungstool passt (0 = gar nicht)
+function Get-MatchScore {
+    param($c, [string]$DevKey, [string[]]$HostKeys)
+    $nk = ConvertTo-MatchKey $c.Name
+    $hk = Get-HostKey $c.Host
+    if ($DevKey -and $nk -eq $DevKey) { return 100 }
+    if ($DevKey -and $hk -and $hk -eq $DevKey) { return 95 }
+    if ($hk -and $HostKeys -contains $hk) { return 90 }
+    if ($DevKey.Length -ge 3) {
+        # Gerätename als eigenes Wort im Verbindungsnamen ("FW01 - Sophos XG")
+        $words = @("$($c.Name)".ToLowerInvariant() -split '[^a-z0-9äöüß]+' | Where-Object { $_ })
+        if ($words -contains $DevKey) { return 80 }
+        if ($nk.StartsWith($DevKey) -or ($nk.Length -ge 3 -and $DevKey.StartsWith($nk))) { return 70 }
+        if ($nk.Contains($DevKey) -or ($hk -and $hk.Contains($DevKey))) { return 55 }
+    }
+    return 0
+}
+
+function Find-WartungMatches {
+    param([string]$Customer, $Devices)
+    $all = Get-AllConnEntries
+    $custKeys = @(Find-CustomerDocKeys $Customer)
+    # Gibt es ein passendes Kundendokument, wird nur dort gesucht – sonst in allen geladenen
+    $pool = if ($custKeys.Count) { @($all | Where-Object { $custKeys -contains $_.DocKey }) } else { $all }
+    $fav = if (-not $custKeys.Count) { Find-CustomerFavorite $Customer } else { $null }
+    $result = foreach ($d in @($Devices)) {
+        $dk = ConvertTo-MatchKey $d.name
+        $hks = @((Get-HostKey ([string]$d.rdp)), (Get-HostKey ([string]$d.link)) | Where-Object { $_ })
+        $hits = foreach ($c in $pool) {
+            $sc = Get-MatchScore $c $dk $hks
+            if ($sc -gt 0) {
+                if ($c.Proto -in 'RDP', 'SSH', 'Web') { $sc += 2 }
+                [pscustomobject]@{
+                    key = Get-ConnKey $c; name = [string]$c.Name; proto = [string]$c.Proto; typ = [string]$c.Typ
+                    host = [string]$c.Host; doc = [string]$c.DocName; path = [string]$c.Path; user = [string]$c.Username
+                    score = $sc; canStart = [bool](($c.Proto -in 'RDP', 'SSH', 'Web') -and $c.Host)
+                }
+            }
+        }
+        [pscustomobject]@{ name = [string]$d.name; matches = @($hits | Sort-Object @{ e = 'score'; Descending = $true }, name | Select-Object -First 6) }
+    }
+    return [pscustomobject]@{
+        devices  = @($result)
+        docs     = @($custKeys | ForEach-Object { [string]$script:DocCache[$_].Name })
+        loaded   = $script:DocCache.Count
+        favorite = if ($fav) { [string]$fav.Name } else { '' }
+    }
+}
+
+function Find-ConnByKey {
+    param([string]$Key)
+    return (Get-AllConnEntries | Where-Object { (Get-ConnKey $_) -eq $Key } | Select-Object -First 1)
+}
+
+function Start-ConnFromWartung {
+    param($c, [switch]$Choose)
+    if (-not $c) { throw 'Verbindung nicht (mehr) geladen.' }
+    if ($c.Proto -notin 'RDP', 'SSH', 'Web') { throw "Verbindungstyp '$($c.Typ)' kann nicht direkt gestartet werden." }
+    if ($c.DocKey) { $script:LoginDocKey = $c.DocKey }
+    if ($Choose -or $settings.AskLoginOnConnect) {
+        $login = Show-LoginChooser $c
+        if (-not $login) { Set-Status 'Verbinden abgebrochen.'; return $false }
+    } else {
+        $login = Get-DefaultLogin $c
+    }
+    Invoke-ConnStart $c $login
+    return $true
+}
+
+# Nur Web- und Mail-Links nach außen geben (Browser bzw. Mailprogramm)
+function Open-ExternalLink {
+    param([string]$Uri)
+    if ($Uri -match '^mailto:') { Start-Process $Uri; return }
+    $url = ConvertTo-WebUrl $Uri
+    if ($url) { Start-Process $url } else { Write-Log "Wartung: Link blockiert ($Uri)" }
+}
+
+function Send-WartungJson {
+    param($Object)
+    if (-not $script:WartungCore) { return }
+    try { $script:WartungCore.PostWebMessageAsJson(($Object | ConvertTo-Json -Depth 8 -Compress)) } catch { Write-Log "Wartung: Senden fehlgeschlagen: $($_.Exception.Message)" }
+}
+
+function Send-WartungEvent {
+    param([string]$Name)
+    if ($script:WartungCore) { Send-WartungJson ([pscustomobject]@{ event = $Name; loaded = $script:DocCache.Count }) }
+}
+
+# Nachrichten werden gesammelt und erst nach dem WebView2-Ereignis abgearbeitet
+# (die Kontoauswahl ist ein modaler Dialog – der darf nicht im Ereignis selbst laufen)
+$script:WartungQueue = New-Object System.Collections.Queue
+function Add-WartungMessage {
+    param($e)
+    # Nur Nachrichten der eigenen Seite annehmen
+    if ("$($e.Source)" -notlike "https://$($script:WartungHost)/*") { return }
+    $script:WartungQueue.Enqueue([string]$e.WebMessageAsJson)
+    [void]$window.Dispatcher.BeginInvoke([action] { while ($script:WartungQueue.Count) { Invoke-WartungMessage $script:WartungQueue.Dequeue() } })
+}
+
+function Invoke-WartungMessage {
+    param([string]$Json)
+    $m = $null
+    try { $m = $Json | ConvertFrom-Json } catch { return }
+    if (-not $m -or -not $m.cmd) { return }
+    $reply = [pscustomobject]@{ id = $m.id; ok = $true; data = $null; error = '' }
+    try {
+        switch ([string]$m.cmd) {
+            'hello' { $reply.data = [pscustomobject]@{ version = $script:AppVersion; loaded = $script:DocCache.Count } }
+            'match' { $reply.data = Find-WartungMatches ([string]$m.cust) $m.devices }
+            'open' {
+                $c = Find-ConnByKey ([string]$m.key)
+                $reply.data = Start-ConnFromWartung $c -Choose:([bool]$m.choose)
+            }
+            'openHost' {
+                # RDP-Ziele, die im Wartungstool selbst gepflegt sind: passende Royal-Verbindung bevorzugen
+                $hk = Get-HostKey ([string]$m.host)
+                $c = Get-AllConnEntries | Where-Object { $_.Proto -eq 'RDP' -and $hk -and (Get-HostKey $_.Host) -eq $hk } | Select-Object -First 1
+                if ($c) { $reply.data = Start-ConnFromWartung $c -Choose:([bool]$m.choose) }
+                else {
+                    $tmp = [pscustomobject]@{ Name = $(if ($m.label) { [string]$m.label } else { [string]$m.host }); Host = [string]$m.host; Port = 0; Proto = 'RDP'; Typ = 'RDP' }
+                    Invoke-ConnStart $tmp (New-Login 'None' ([string]$m.user) '' 'aus dem Wartungstool')
+                    $reply.data = $true
+                }
+            }
+            'loadCustomer' {
+                $f = Find-CustomerFavorite ([string]$m.cust)
+                if (-not $f) { throw "Kein Favorit für '$($m.cust)' gefunden." }
+                Open-Favorite $f
+                $reply.data = [string]$f.Name
+            }
+            'openUrl' { Open-ExternalLink ([string]$m.url); $reply.data = $true }
+            default { throw "Unbekannter Befehl: $($m.cmd)" }
+        }
+    } catch {
+        $reply.ok = $false; $reply.error = $_.Exception.Message
+        Write-Log "Wartung ($($m.cmd)): $($_.Exception.Message)"
+    }
+    Send-WartungJson $reply
+}
+
+# WebView2-Bibliotheken: neben der EXE (Release) oder unter lib\WebView2 im Projekt (Start aus dem Quellcode)
+function Find-WebView2Dir {
+    foreach ($d in (Join-Path $script:AppDir 'WebView2'), (Join-Path (Split-Path $script:AppDir -Parent) 'lib\WebView2')) {
+        if (Test-Path -LiteralPath (Join-Path $d 'Microsoft.Web.WebView2.Wpf.dll')) { return $d }
+    }
+    return $null
+}
+
+function Find-WartungDir {
+    foreach ($d in (Join-Path $script:AppDir 'wartung'), (Join-Path (Split-Path $script:AppDir -Parent) 'src\wartung')) {
+        if (Test-Path -LiteralPath (Join-Path $d 'Wartungstool.html')) { return $d }
+    }
+    return $null
+}
+
+function Show-WartungWindow {
+    if ($script:WartungWin) {
+        if ($script:WartungWin.WindowState -eq 'Minimized') { $script:WartungWin.WindowState = 'Normal' }
+        [void]$script:WartungWin.Activate()
+        return
+    }
+    $wvDir = Find-WebView2Dir
+    $script:WartungDir = Find-WartungDir
+    if (-not $wvDir -or -not $script:WartungDir) {
+        Show-Error ("Das Wartungstool ist nicht vollständig installiert.`n`n" +
+            "Neben RoyalLauncher.exe werden die Ordner 'WebView2' und 'wartung' aus dem Release-ZIP benötigt.`n" +
+            "Beim Start aus dem Quellcode: build\Build-Exe.ps1 einmal ausführen (legt lib\WebView2 an).")
+        return
+    }
+    try {
+        if (-not $script:WebView2Loaded) {
+            Add-Type -Path (Join-Path $wvDir 'Microsoft.Web.WebView2.Core.dll')
+            Add-Type -Path (Join-Path $wvDir 'Microsoft.Web.WebView2.Wpf.dll')
+            $arch = if (-not [Environment]::Is64BitProcess) { 'win-x86' } else { 'win-x64' }
+            try { if ("$([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture)" -eq 'Arm64') { $arch = 'win-arm64' } } catch { }
+            ('Microsoft.Web.WebView2.Core.CoreWebView2Environment' -as [type])::SetLoaderDllFolderPath((Join-Path $wvDir "runtimes\$arch\native"))
+            $script:WebView2Loaded = $true
+        }
+        Add-Type -AssemblyName System.Drawing
+        $wv = New-Object Microsoft.Web.WebView2.Wpf.WebView2
+        $cp = New-Object Microsoft.Web.WebView2.Wpf.CoreWebView2CreationProperties
+        # eigener Profilordner: Kunden, Vorlagen und laufende Wartungen bleiben über Neustarts erhalten
+        $cp.UserDataFolder = Join-Path $env:LOCALAPPDATA 'RoyalLauncher\WebView2'
+        $wv.CreationProperties = $cp
+        try { $wv.DefaultBackgroundColor = [System.Drawing.Color]::FromArgb(255, 8, 9, 13) } catch { }
+    } catch {
+        Show-Error "Das Wartungsfenster konnte nicht erstellt werden:`n`n$($_.Exception.Message)`n`nIst die Microsoft Edge WebView2 Runtime installiert?"
+        return
+    }
+
+    $w = New-Object System.Windows.Window
+    $w.Title = "RoyalLauncher $($script:AppVersion) – Wartung"
+    $wa = [System.Windows.SystemParameters]::WorkArea
+    $w.Width = [Math]::Min(1100, $wa.Width * 0.9); $w.Height = [Math]::Min(900, $wa.Height * 0.9)
+    $w.WindowStartupLocation = 'CenterScreen'
+    $w.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFromString('#08090D')
+    if ($window.Icon) { $w.Icon = $window.Icon }
+    $w.Content = $wv
+
+    $wv.Add_CoreWebView2InitializationCompleted({
+        param($s, $e)
+        if (-not $e.IsSuccess) {
+            $msg = if ($e.InitializationException) { $e.InitializationException.Message } else { 'unbekannter Fehler' }
+            Show-Error "Microsoft Edge WebView2 konnte nicht gestartet werden:`n`n$msg`n`nBitte die WebView2 Runtime installieren (bei Windows 11 bereits enthalten)."
+            if ($script:WartungWin) { $script:WartungWin.Close() }
+            return
+        }
+        $core = $s.CoreWebView2
+        $script:WartungCore = $core
+        $core.SetVirtualHostNameToFolderMapping($script:WartungHost, $script:WartungDir, 'Allow')
+        $core.Settings.AreDevToolsEnabled = $false
+        $core.Settings.IsStatusBarEnabled = $false
+        $core.Add_WebMessageReceived({ param($s2, $e2) Add-WartungMessage $e2 })
+        $core.Add_NewWindowRequested({ param($s2, $e2) $e2.Handled = $true; Open-ExternalLink $e2.Uri })
+        $core.Add_NavigationStarting({
+            param($s2, $e2)
+            if ("$($e2.Uri)" -notlike "https://$($script:WartungHost)/*") { $e2.Cancel = $true; Open-ExternalLink $e2.Uri }
+        })
+        $core.Navigate("https://$($script:WartungHost)/Wartungstool.html")
+    })
+    $w.Add_Closed({
+        param($s, $e)
+        $script:WartungCore = $null; $script:WartungWin = $null
+        try { $s.Content.Dispose() } catch { }
+    })
+    $script:WartungWin = $w
+    $w.Show()
+    [void]$wv.EnsureCoreWebView2Async($null)
+    Write-Log 'Wartungsfenster geöffnet'
+}
+
 # ---------------------------------------------------------------- Events
 $ui.BtnList.Add_Click({
     try {
@@ -4925,6 +5229,7 @@ function Complete-DocumentLoad {
     Set-Status 'Indiziere Verbindungen und Credentials ...'
     Build-Index
     Save-DocToCache -Source $Source
+    Send-WartungEvent 'docs'
     Show-CurrentDocument
 }
 
@@ -5191,6 +5496,7 @@ foreach ($cb in 'ChkRdpFull', 'ChkRdpMulti') {
 $ui.BtnCopyUser.Add_Click({ Copy-User })
 $ui.BtnCopyPw.Add_Click({ Copy-Password })
 $ui.BtnOpenLink.Add_Click({ Open-CredLink })
+$ui.BtnWartung.Add_Click({ Show-WartungWindow })
 
 $window.Add_PreviewKeyDown({
     param($s, $e)
@@ -5233,6 +5539,7 @@ $window.Add_SourceInitialized({ Set-TitleBarTheme })
 
 $window.Add_Closing({
     if ($script:Pending) { Stop-ServerCall 'Beendet.' }
+    if ($script:WartungWin) { try { $script:WartungWin.Close() } catch { } }
     Invoke-Cleanup -All
     Save-Settings
     if ($script:ClipSecret) {
