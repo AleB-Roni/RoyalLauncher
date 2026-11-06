@@ -85,7 +85,50 @@ if ($missing) {
     [System.Windows.MessageBox]::Show($msg, 'RoyalLauncher – Module fehlen', 'OK', 'Warning') | Out-Null
     return
 }
-Import-Module RoyalServer.PowerShell, RoyalDocument.PowerShell
+# Royal-Module laden. Schlägt das mit den mitgelieferten Modulen fehl (meist: Windows blockiert DLLs aus einem
+# heruntergeladenen ZIP und der Programmordner ist schreibgeschützt), werden sie ohne Internet-Markierung nach
+# %LOCALAPPDATA%\RoyalLauncher\Modules kopiert und von dort geladen; zuletzt werden installierte Module versucht.
+function Copy-ModulesPlain {
+    param([string]$From, [string]$To)
+    foreach ($f in Get-ChildItem -LiteralPath $From -Recurse -File) {
+        $dst = Join-Path $To $f.FullName.Substring($From.Length).TrimStart('\')
+        $di = Split-Path $dst -Parent
+        if (-not (Test-Path -LiteralPath $di)) { New-Item -ItemType Directory -Path $di -Force | Out-Null }
+        if ((Test-Path -LiteralPath $dst) -and (Get-Item -LiteralPath $dst).Length -eq $f.Length) { continue }
+        # Byte-Kopie: übernimmt anders als Copy-Item keine Zone.Identifier-Markierung
+        [IO.File]::WriteAllBytes($dst, [IO.File]::ReadAllBytes($f.FullName))
+    }
+}
+$royalModules = 'RoyalServer.PowerShell', 'RoyalDocument.PowerShell'
+$modErrors = @()
+$modLoaded = $false
+try { Import-Module $royalModules; $modLoaded = $true } catch { $modErrors += "Mitgelieferte Module: $($_.Exception.Message)" }
+if (-not $modLoaded -and (Test-Path -LiteralPath $localModules)) {
+    try {
+        $safeModules = Join-Path $env:LOCALAPPDATA 'RoyalLauncher\Modules'
+        Copy-ModulesPlain $localModules $safeModules
+        Remove-Module $royalModules -Force -ErrorAction SilentlyContinue
+        $env:PSModulePath = (@($safeModules) + @($env:PSModulePath -split ';' | Where-Object { $_ -and $_ -ne $localModules })) -join ';'
+        Import-Module $royalModules
+        $modLoaded = $true
+    } catch { $modErrors += "Kopie unter %LOCALAPPDATA%: $($_.Exception.Message)" }
+}
+if (-not $modLoaded) {
+    try {
+        Remove-Module $royalModules -Force -ErrorAction SilentlyContinue
+        $env:PSModulePath = (@($env:PSModulePath -split ';' | Where-Object { $_ -and $_ -ne $localModules -and $_ -notlike '*RoyalLauncher\Modules' })) -join ';'
+        Import-Module $royalModules
+        $modLoaded = $true
+    } catch { $modErrors += "Installierte Module: $($_.Exception.Message)" }
+}
+if (-not $modLoaded) {
+    $msg = "Die Royal-PowerShell-Module konnten nicht geladen werden.`n`n" + ($modErrors -join "`n`n") +
+           "`n`nAbhilfe: ZIP vor dem Entpacken entsperren (Rechtsklick → Eigenschaften → Zulassen) oder in einer Admin-PowerShell:`n" +
+           "  Install-Module RoyalServer.PowerShell -Scope AllUsers`n  Install-Module RoyalDocument.PowerShell -Scope AllUsers"
+    try { Add-Content -Path (Join-Path $env:TEMP 'RoyalLauncher.log') -Value $msg -Encoding UTF8 } catch { }
+    [System.Windows.MessageBox]::Show($msg, 'RoyalLauncher – Startfehler', 'OK', 'Error') | Out-Null
+    return
+}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 # ---------------------------------------------------------------- Einstellungen (ohne Passwörter)

@@ -11,6 +11,7 @@ Fertige Versionen liegen unter **Releases** als ZIP:
 | Inhalt | Zweck |
 |---|---|
 | `RoyalLauncher.exe` | das Programm |
+| `RoyalLauncher.exe.config` | erlaubt das Laden der mitgelieferten DLLs auch aus einem heruntergeladenen ZIP – bitte mitkopieren |
 | `Modules\` | Royal-PowerShell-Module – damit muss auf dem PC nichts installiert werden |
 | `wartung\`, `WebView2\` | Wartungstool und eingebetteter Edge für das Wartungsfenster |
 | `README.md` | diese Anleitung |

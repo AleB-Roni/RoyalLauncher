@@ -119,6 +119,16 @@ try {
     if (Test-Path $ico) { $params.iconFile = $ico }
     Invoke-ps2exe @params
     if (-not (Test-Path $exe)) { throw 'PS2EXE hat keine EXE erzeugt.' }
+    # loadFromRemoteSources: .NET lädt die mitgelieferten DLLs auch dann, wenn Windows sie als
+    # "aus dem Internet heruntergeladen" markiert hat (sonst HRESULT 0x80131515 beim Start)
+    $cfg = @'
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.0" /></startup>
+  <runtime><loadFromRemoteSources enabled="true" /></runtime>
+</configuration>
+'@
+    [IO.File]::WriteAllText("$exe.config", $cfg, (New-Object Text.UTF8Encoding($false)))
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
