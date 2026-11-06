@@ -87,6 +87,7 @@ $settings = [pscustomobject]@{
     Theme = 'System'; Zoom = 1.0; MouseLeft = 'User'; MouseRight = 'Password'; Hotkeys = $null
     MouseLeftConn = 'Connect'; RdpFullscreen = $true; RdpMultimon = $false; RdpAutoLogin = $true
     RdpCredSeconds = 45; SshClient = 'Auto'; WebCopyPassword = $true; LastTab = 'Conn'
+    CredLinks = $true; CredLinkCopyPassword = $true
     MainAdmins = $null; DefaultLogin = 'Main'; AskLoginOnConnect = $false
     Favorites = @(); DiskCache = $true
     Layouts = $null; ConnView = 'Royal'
@@ -546,6 +547,25 @@ function Get-ConnProto {
     return 'Andere'
 }
 
+# Browser-Link eines Credentials: URL-Feld, sonst erster http(s)-/www-Link aus der Beschreibung
+function Get-CredLink {
+    param([string]$Url, [string]$Description)
+    if ($Url -and $Url.Trim()) { return $Url.Trim() }
+    if ($Description -match '(?i)\b(https?://[^\s<>"'']+|www\.[^\s<>"'']+)') { return $Matches[1].TrimEnd('.', ',', ';', ')', ']') }
+    return ''
+}
+
+# Nur echte Web-Adressen öffnen – keine Dateipfade oder Programme aus den Serverdaten starten
+function ConvertTo-WebUrl {
+    param([string]$Value)
+    $url = "$Value".Trim()
+    if (-not $url) { return $null }
+    if ($url -notmatch '^[a-z][a-z0-9+\-.]*://') { $url = "https://$url" }
+    $u = $null
+    if (-not [Uri]::TryCreate($url, [UriKind]::Absolute, [ref]$u) -or $u.Scheme -notin 'http', 'https') { return $null }
+    return $u.AbsoluteUri
+}
+
 # ---------------------------------------------------------------- Index aufbauen
 function Build-Index {
     $script:ParentMap = @{}
@@ -559,12 +579,14 @@ function Build-Index {
 
     foreach ($o in $all) {
         if ($o.GetType().Name -ne 'RoyalCredential') { continue }
+        $desc = [string](Get-Prop $o 'Description')
         $e = [pscustomobject]@{
             Kind        = 'Credential'
             Name        = [string]$o.Name
             Username    = [string](Get-Prop $o 'UserName', 'Username')
             Path        = Get-ObjPath $o
-            Description = [string](Get-Prop $o 'Description')
+            Description = $desc
+            Url         = Get-CredLink ([string](Get-Prop $o 'URL', 'Url', 'URI', 'Uri')) $desc
             HasPassword = ''
             UsageCount  = 0
             Usages      = New-Object System.Collections.Generic.List[object]
@@ -585,12 +607,16 @@ function Build-Index {
         if ([int](Get-Prop $o 'CredentialMode') -ne 2) { continue }
         $user = [string](Get-Prop $o 'CredentialUsername', 'CredentialUserName')
         if (-not $user) { continue }
+        $desc = [string](Get-Prop $o 'Description')
+        # Bei Web-Verbindungen ist die URI selbst der Link
+        $link = if ((Get-ConnProto $o) -eq 'Web') { [string](Get-Prop $o 'URI', 'Uri', 'URL') } else { '' }
         $e = [pscustomobject]@{
             Kind        = 'Inline'
             Name        = "$($o.Name)  [inline]"
             Username    = $user
             Path        = Get-ObjPath $o
-            Description = [string](Get-Prop $o 'Description')
+            Description = $desc
+            Url         = Get-CredLink $link $desc
             HasPassword = ''
             UsageCount  = 0
             Usages      = New-Object System.Collections.Generic.List[object]
@@ -691,7 +717,7 @@ function Build-Index {
             Desc     = $e.Description
             Usage    = $usageText
         }
-        $e.Search.All = ($e.Name, $e.Username, $e.Path, $e.Description, $usageText) -join ' | '
+        $e.Search.All = ($e.Name, $e.Username, $e.Path, $e.Description, $e.Url, $usageText) -join ' | '
     }
     # Als einfache Arrays ablegen: @() auf generische Listen löst in PowerShell 5.1
     # "Die Argumenttypen stimmen nicht überein" aus
@@ -1714,6 +1740,24 @@ function Build-Index {
                       </StackPanel>
                     </Button>
                   </Grid>
+                  <StackPanel x:Name="PnlDetailLink" Visibility="Collapsed">
+                    <TextBlock Text="Link" Style="{StaticResource Label}"/>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <Border Background="{DynamicResource FieldBg}" CornerRadius="6" Padding="10,7" Margin="0,0,8,0">
+                        <TextBlock x:Name="TxtDetailLink" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+                      </Border>
+                      <Button Grid.Column="1" x:Name="BtnOpenLink" Padding="10,6">
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Text="&#xE8A7;" Style="{StaticResource Icon}" Margin="0,0,6,0"/>
+                          <TextBlock Text="Öffnen"/>
+                        </StackPanel>
+                      </Button>
+                    </Grid>
+                  </StackPanel>
                   <TextBlock x:Name="TxtDetailDesc" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" MaxHeight="40" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </Grid>
@@ -1836,6 +1880,9 @@ function Update-Detail {
     $ui.BtnCopyPw.IsEnabled = ($e.HasPassword -eq 'ja')
     $ui.BtnCopyUser.IsEnabled = [bool]$e.Username
     $ui.TxtDetailDesc.Text = $e.Description
+    $ui.TxtDetailLink.Text = $e.Url
+    $ui.TxtDetailLink.ToolTip = if ($e.Url) { $e.Url } else { $null }
+    $ui.PnlDetailLink.Visibility = if ($settings.CredLinks -and $e.Url) { 'Visible' } else { 'Collapsed' }
     $ui.GridUsage.ItemsSource = @($e.Usages | Sort-Object Pfad, Name)
     $ui.TxtUsageHeader.Text = "Verwendet in  ·  $($e.UsageCount)"
 }
@@ -1969,6 +2016,7 @@ $script:HotkeyActions = [ordered]@{
     SwitchTab    = 'Reiter wechseln (Verbindungen / Credentials)'
     CopyUser     = 'Benutzer kopieren'
     CopyPassword = 'Passwort kopieren'
+    OpenLink     = 'Link des Credentials im Browser öffnen'
     FocusSearch  = 'Suche fokussieren'
     ZoomIn       = 'Oberfläche vergrößern'
     ZoomOut      = 'Oberfläche verkleinern'
@@ -1978,7 +2026,7 @@ $script:HotkeyActions = [ordered]@{
 }
 $script:DefaultHotkeys = @{
     Connect = 'Ctrl+Return'; ConnectAs = 'Ctrl+Shift+Return'; ToggleFav = 'Ctrl+D'; ChangeIcon = 'Ctrl+I'; ToggleLayout = 'Ctrl+L'; CopyHost = 'Ctrl+H'; SwitchTab = 'Ctrl+T'
-    CopyUser = 'Ctrl+B'; CopyPassword = 'Ctrl+P'; FocusSearch = 'Ctrl+F'
+    CopyUser = 'Ctrl+B'; CopyPassword = 'Ctrl+P'; OpenLink = 'Ctrl+O'; FocusSearch = 'Ctrl+F'
     ZoomIn = 'Ctrl+OemPlus'; ZoomOut = 'Ctrl+OemMinus'; ZoomReset = 'Ctrl+D0'
     ToggleTheme = 'Ctrl+Shift+D'; OpenSettings = 'Ctrl+OemComma'
 }
@@ -2008,6 +2056,7 @@ function Apply-Hotkeys {
     }
     $ui.BtnCopyUser.ToolTip = "Benutzer kopieren ($(Format-Hotkey (Get-HotkeyString 'CopyUser')))"
     $ui.BtnCopyPw.ToolTip   = "Passwort kopieren ($(Format-Hotkey (Get-HotkeyString 'CopyPassword')))"
+    $ui.BtnOpenLink.ToolTip = "Im Browser öffnen ($(Format-Hotkey (Get-HotkeyString 'OpenLink')))"
     $ui.BtnConnect.ToolTip      = "Verbinden ($(Format-Hotkey (Get-HotkeyString 'Connect')) oder Doppelklick)"
     $ui.BtnCopyHost.ToolTip     = "Host kopieren ($(Format-Hotkey (Get-HotkeyString 'CopyHost')))"
     $ui.BtnConnCopyUser.ToolTip = "Benutzer kopieren ($(Format-Hotkey (Get-HotkeyString 'CopyUser')))"
@@ -2033,6 +2082,7 @@ function Invoke-AppAction {
         'SwitchTab'    { if ($script:ActiveTab -eq 'Conn') { Set-ActiveTab 'Cred' } else { Set-ActiveTab 'Conn' } }
         'CopyUser'     { Copy-User }
         'CopyPassword' { Copy-Password }
+        'OpenLink'     { if ($script:ActiveTab -eq 'Cred') { Open-CredLink } }
         'FocusSearch'  { $ui.TxtSearch.Focus() | Out-Null; $ui.TxtSearch.SelectAll() }
         'ZoomIn'       { Step-Zoom 1 }
         'ZoomOut'      { Step-Zoom -1 }
@@ -2052,6 +2102,7 @@ function Invoke-MouseAction {
         'Connect'  { if ($script:ActiveTab -eq 'Conn') { Start-SelectedConnection } else { Copy-User } }
         'User'     { Copy-User }
         'Password' { Copy-Password }
+        'OpenLink' { if ($script:ActiveTab -eq 'Cred') { Open-CredLink } else { Copy-Password } }
     }
 }
 
@@ -2150,6 +2201,10 @@ $script:SettingsXaml = @'
         <CheckBox x:Name="ChkSetAutoLogin" Margin="0,10,0,0"
                   Content="RDP: Anmeldedaten automatisch übergeben (kurzzeitig im Windows-Anmeldeinformationsspeicher)"/>
         <CheckBox x:Name="ChkSetWebPw" Margin="0,6,0,0" Content="Web: Passwort beim Öffnen in die Zwischenablage kopieren"/>
+        <CheckBox x:Name="ChkSetCredLinks" Margin="0,10,0,0"
+                  Content="Credentials: Links (URL-Feld oder Link in der Beschreibung) im Browser öffnen können"/>
+        <CheckBox x:Name="ChkSetCredLinkPw" Margin="22,6,0,0"
+                  Content="Beim Öffnen eines Links das Passwort in die Zwischenablage kopieren"/>
         <Grid Margin="0,10,0,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
@@ -2239,7 +2294,7 @@ function Show-SettingsDialog {
     $d = @{}
     $script:Dlg = $d
     $script:DlgWindow = $dlg
-    foreach ($n in 'ChkSetAutoLoadFavs', 'CmbTileCols', 'ChkSetAutoIcons', 'ChkSetDiskCache', 'CmbDefaultLogin', 'ChkSetAskLogin', 'CmbMouseLeftConn', 'CmbSsh', 'ChkSetAutoLogin', 'ChkSetWebPw', 'GridKeys', 'TxtKeyHint', 'CmbMouseLeft', 'CmbMouseRight', 'CmbTheme', 'CmbZoom', 'BtnDefaults', 'BtnDlgCancel', 'BtnDlgSave') { $d[$n] = $content.FindName($n) }
+    foreach ($n in 'ChkSetAutoLoadFavs', 'CmbTileCols', 'ChkSetAutoIcons', 'ChkSetDiskCache', 'CmbDefaultLogin', 'ChkSetAskLogin', 'CmbMouseLeftConn', 'CmbSsh', 'ChkSetAutoLogin', 'ChkSetWebPw', 'ChkSetCredLinks', 'ChkSetCredLinkPw', 'GridKeys', 'TxtKeyHint', 'CmbMouseLeft', 'CmbMouseRight', 'CmbTheme', 'CmbZoom', 'BtnDefaults', 'BtnDlgCancel', 'BtnDlgSave') { $d[$n] = $content.FindName($n) }
 
     # --- Hotkey-Zeilen
     $boxes = @{}
@@ -2291,7 +2346,7 @@ function Show-SettingsDialog {
 
     # --- Maus / Darstellung
     $mouseItems = @(@('User', 'Benutzer kopieren'), @('Password', 'Passwort kopieren'), @('None', 'Nichts'))
-    Add-ComboItems $d.CmbMouseLeft  $mouseItems
+    Add-ComboItems $d.CmbMouseLeft  ($mouseItems + , @('OpenLink', 'Link öffnen'))
     Add-ComboItems $d.CmbMouseRight $mouseItems
     Add-ComboItems $d.CmbTheme @(@('System', 'Wie Windows'), @('Light', 'Hell'), @('Dark', 'Dunkel'))
     Add-ComboItems $d.CmbZoom ($script:ZoomLevels | ForEach-Object { , @("$_", ('{0:0} %' -f ($_ * 100))) })
@@ -2301,6 +2356,11 @@ function Show-SettingsDialog {
     Select-ComboByTag $d.CmbSsh $settings.SshClient
     $d.ChkSetAutoLogin.IsChecked = [bool]$settings.RdpAutoLogin
     $d.ChkSetWebPw.IsChecked = [bool]$settings.WebCopyPassword
+    $d.ChkSetCredLinks.IsChecked = [bool]$settings.CredLinks
+    $d.ChkSetCredLinkPw.IsChecked = [bool]$settings.CredLinkCopyPassword
+    $d.ChkSetCredLinkPw.IsEnabled = [bool]$settings.CredLinks
+    $d.ChkSetCredLinks.Add_Checked({ $script:Dlg.ChkSetCredLinkPw.IsEnabled = $true })
+    $d.ChkSetCredLinks.Add_Unchecked({ $script:Dlg.ChkSetCredLinkPw.IsEnabled = $false })
     Add-ComboItems $d.CmbDefaultLogin @(@('Main', 'Hauptadmin'), @('Assigned', 'Zugeordnetes Credential'))
     Select-ComboByTag $d.CmbDefaultLogin $settings.DefaultLogin
     $d.ChkSetAskLogin.IsChecked = [bool]$settings.AskLoginOnConnect
@@ -2343,6 +2403,8 @@ function Show-SettingsDialog {
         $settings | Add-Member -NotePropertyName SshClient -NotePropertyValue ([string]$d.CmbSsh.SelectedItem.Tag) -Force
         $settings | Add-Member -NotePropertyName RdpAutoLogin -NotePropertyValue ([bool]$d.ChkSetAutoLogin.IsChecked) -Force
         $settings | Add-Member -NotePropertyName WebCopyPassword -NotePropertyValue ([bool]$d.ChkSetWebPw.IsChecked) -Force
+        $settings | Add-Member -NotePropertyName CredLinks -NotePropertyValue ([bool]$d.ChkSetCredLinks.IsChecked) -Force
+        $settings | Add-Member -NotePropertyName CredLinkCopyPassword -NotePropertyValue ([bool]$d.ChkSetCredLinkPw.IsChecked) -Force
         $settings | Add-Member -NotePropertyName DefaultLogin -NotePropertyValue ([string]$d.CmbDefaultLogin.SelectedItem.Tag) -Force
         $settings | Add-Member -NotePropertyName AskLoginOnConnect -NotePropertyValue ([bool]$d.ChkSetAskLogin.IsChecked) -Force
         $settings | Add-Member -NotePropertyName DiskCache -NotePropertyValue ([bool]$d.ChkSetDiskCache.IsChecked) -Force
@@ -2356,6 +2418,7 @@ function Show-SettingsDialog {
         $window.Resources['TileCols'] = [int]$settings.TileColumns
         if ($script:ConnEntries) { foreach ($c in $script:ConnEntries) { Update-ConnDecor $c }; Update-View }
         if ($ui.GridConn.SelectedItem) { Update-LoginCombo $ui.GridConn.SelectedItem }
+        Update-Detail $ui.GridCred.SelectedItem
         Set-Theme ([string]$d.CmbTheme.SelectedItem.Tag)
         Set-Zoom ([double]$d.CmbZoom.SelectedItem.Tag) -NoSave
         Apply-Hotkeys
@@ -4797,6 +4860,27 @@ function Copy-Secret {
     if ($Toast) { Show-Toast $Toast }
 }
 
+function Open-CredLink {
+    if (-not $settings.CredLinks) { Set-Status 'Links öffnen ist in den Einstellungen ausgeschaltet.'; return }
+    $e = Get-Selected; if (-not $e) { return }
+    if (-not $e.Url) { Set-Status "Für '$($e.Name)' ist kein Link hinterlegt."; return }
+    $url = ConvertTo-WebUrl $e.Url
+    if (-not $url) { Set-Status "Kein gültiger Web-Link (nur http/https): $($e.Url)"; return }
+    # Passwort vor dem Start kopieren, damit es bereits bereitliegt, wenn der Browser die Seite zeigt
+    $pw = if ($settings.CredLinkCopyPassword) { ConvertTo-PlainText (Get-Prop $e.Source $e.PwProps) } else { '' }
+    if ($pw) { Copy-Secret $pw $null }
+    try { Start-Process $url }
+    catch { Show-Error "Link konnte nicht geöffnet werden:`n`n$url`n`n$($_.Exception.Message)"; return }
+    if ($pw) {
+        Show-Toast "Link geöffnet – Passwort in der Zwischenablage (${ClipboardClearSeconds} s)"
+        Set-Status "'$($e.Name)' im Browser geöffnet – Passwort wird in ${ClipboardClearSeconds}s geleert."
+    } else {
+        Show-Toast "Geöffnet: $url"
+        Set-Status "'$($e.Name)' im Browser geöffnet."
+    }
+    Write-Log "Link aus Credential geöffnet: $($e.Name)"
+}
+
 function Copy-Host {
     $c = $ui.GridConn.SelectedItem
     if (-not $c -or -not $c.Host) { Set-Status 'Keine Verbindung mit Host ausgewählt.'; return }
@@ -5106,6 +5190,7 @@ foreach ($cb in 'ChkRdpFull', 'ChkRdpMulti') {
 
 $ui.BtnCopyUser.Add_Click({ Copy-User })
 $ui.BtnCopyPw.Add_Click({ Copy-Password })
+$ui.BtnOpenLink.Add_Click({ Open-CredLink })
 
 $window.Add_PreviewKeyDown({
     param($s, $e)

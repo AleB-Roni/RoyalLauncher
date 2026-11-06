@@ -5,6 +5,7 @@
 - Server-Dokumente liegen nie unverschlüsselt auf dem PC: EFS-verschlüsselter Arbeitsordner, Überschreiben vor dem Löschen, Aufräumen beim Start
 - Keine Dokumentinhalte mehr im Protokoll
 - Versionsnummer im Fenstertitel
+- Credentials: Link (URL-Feld oder Link in der Beschreibung) per „Öffnen“, Strg+O oder Doppelklick im Browser öffnen – Passwort liegt dabei schon in der Zwischenablage; beides in den Einstellungen abschaltbar
 
 ## 1.6.x
 - Kundenliste mit automatischem Laden aller Favoriten, Suche über alle Kunden
