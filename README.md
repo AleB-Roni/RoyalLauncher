@@ -17,6 +17,8 @@ Fertige Versionen liegen unter **Releases** als ZIP:
 
 ZIP entpacken (z. B. nach `C:\Tools\RoyalLauncher\`) und `RoyalLauncher.exe` starten.
 
+Beim Start entfernt RoyalLauncher die Windows-Markierung „aus dem Internet heruntergeladen“ von den mitgelieferten DLLs selbst. Falls Windows die EXE trotzdem blockiert: vor dem Entpacken Rechtsklick auf das ZIP → *Eigenschaften* → *Zulassen*.
+
 Da die EXE nicht signiert ist, kann Windows SmartScreen beim ersten Start warnen → *Weitere Informationen* → *Trotzdem ausführen*. Manche Virenscanner melden mit PS2EXE gebaute Programme fälschlich; dann alternativ `Start-RoyalLauncher.cmd` aus dem Quellcode nutzen.
 
 ## Wartung

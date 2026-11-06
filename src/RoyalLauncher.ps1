@@ -61,6 +61,15 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
 # Portable Module im Unterordner "Modules" neben dem Script bevorzugen (per Save-Module abgelegt)
 $localModules = Join-Path $script:AppDir 'Modules'
+
+# Aus dem Internet geladene ZIPs markieren jede entpackte Datei als "aus dem Internet" (Zone.Identifier).
+# .NET verweigert dann das Laden der DLLs (HRESULT 0x80131515) – Markierung bei den mitgelieferten Ordnern entfernen.
+foreach ($d in 'Modules', 'WebView2', 'wartung') {
+    $p = Join-Path $script:AppDir $d
+    if (Test-Path -LiteralPath $p) {
+        try { Get-ChildItem -LiteralPath $p -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch { }
+    }
+}
 if ((Test-Path $localModules) -and ($env:PSModulePath -split ';' -notcontains $localModules)) {
     $env:PSModulePath = "$localModules;$env:PSModulePath"
 }
