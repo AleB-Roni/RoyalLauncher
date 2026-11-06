@@ -26,8 +26,9 @@ Da die EXE nicht signiert ist, kann Windows SmartScreen beim ersten Start warnen
 
 Der Knopf **Wartung** oben rechts (oder `Strg+M`) öffnet das Wartungstool in einem eigenen Fenster des Launchers.
 
+- **Kunde ↔ Royal-Dokument:** Im Kunden-Dialog (Stift an der Kundenkarte) unter *Royal TS* das Dokument des Kunden wählen – angeboten werden Favoriten, die Dokumentliste des Royal Servers und geladene Dokumente. *Mehr → Royal-Dokumente automatisch zuordnen* erledigt das für alle Kunden mit eindeutig passendem Namen. Beim Start einer Wartung lädt der Launcher das verknüpfte Dokument automatisch und sucht nur darin.
 - Für jedes Gerät der laufenden Wartung sucht der Launcher die passende Royal-Verbindung – nach Gerätename (so wie in Royal TS benannt), Hostname/IP sowie RDP-Host und Web-Link aus der Vorlage. Gesucht wird im Royal-Dokument, dessen Name zum Kunden passt; gibt es keins, in allen geladenen Dokumenten.
-- Der Treffer erscheint als Chip am Gerät: **Klick** verbindet (RDP mit automatischer Anmeldung, Web mit Passwort in der Zwischenablage, SSH), **Rechtsklick** fragt vorher nach dem Konto. Bei mehreren Treffern öffnet der kleine Pfeil daneben die Auswahl.
+- Der Treffer erscheint als Chip am Gerät: **Klick** verbindet (RDP mit automatischer Anmeldung, Web mit Passwort in der Zwischenablage, SSH), **Rechtsklick** oder das Personen-Symbol daneben öffnet die Kontoauswahl: Hauptadmin, zugeordnetes Credential oder Suche in allen Credentials des Kunden. Mit dem Schalter *Konto wählen* in der Wartung wird bei jedem Verbinden gefragt. Bei mehreren Treffern öffnet der kleine Pfeil daneben die Auswahl.
 - Ist das Kundendokument ein Favorit, aber noch nicht geladen, bietet die Wartung an, es zu laden.
 - Kunden, Vorlagen und laufende Wartungen bleiben in `%LOCALAPPDATA%\RoyalLauncher\WebView2` gespeichert. Daten aus der bisherigen Browser-Version übernimmt man über *Mehr → Backup exportieren* im Browser und *Backup importieren* im Wartungsfenster.
 

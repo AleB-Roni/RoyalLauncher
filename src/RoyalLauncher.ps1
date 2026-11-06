@@ -2820,7 +2820,7 @@ function New-ThemedDialog {
     param([string]$Title, [string]$ContentXaml)
     $dlg = New-Object System.Windows.Window
     $dlg.Title = $Title
-    $dlg.Owner = $window
+    $dlg.Owner = if ($script:DialogOwner) { $script:DialogOwner } else { $window }
     $dlg.WindowStartupLocation = 'CenterOwner'
     $dlg.SizeToContent = 'WidthAndHeight'
     $dlg.ResizeMode = 'NoResize'
@@ -4968,6 +4968,7 @@ $script:WartungHost = 'wartung.royallauncher'
 $script:WartungWin  = $null
 $script:WartungCore = $null
 $script:WebView2Loaded = $false
+$script:DialogOwner = $null
 
 function Get-AllConnEntries {
     $all = New-Object System.Collections.ArrayList
@@ -5031,10 +5032,47 @@ function Get-MatchScore {
     return 0
 }
 
+# Alle Royal-Dokumente, die man einem Kunden zuordnen kann: Favoriten, Dokumentliste des Royal Servers, geladene
+function Get-WartungDocs {
+    $list = [ordered]@{}
+    foreach ($f in Get-Favorites) { $list[[string]$f.Key] = [pscustomobject]@{ key = [string]$f.Key; name = [string]$f.Name; fav = $true; loaded = $false } }
+    foreach ($d in @($ui.CmbDoc.ItemsSource)) {
+        if (-not $d -or -not $d.Id) { continue }
+        $k = "srv:$($d.Id)"
+        if (-not $list.Contains($k)) { $list[$k] = [pscustomobject]@{ key = $k; name = [string]$d.Name; fav = $false; loaded = $false } }
+    }
+    foreach ($k in @($script:DocCache.Keys)) {
+        if (-not $list.Contains($k)) { $list[$k] = [pscustomobject]@{ key = [string]$k; name = [string]$script:DocCache[$k].Name; fav = $false; loaded = $false } }
+    }
+    foreach ($v in $list.Values) { $v.loaded = $script:DocCache.ContainsKey($v.key) }
+    return @($list.Values | Sort-Object name)
+}
+
+# Royal-Dokument laden (Favorit, Royal-Server-Dokument oder bereits geladen); der Launcher wechselt dabei auf das Dokument
+function Open-WartungDoc {
+    param([string]$Key, [string]$Name)
+    if ($script:DocCache.ContainsKey($Key)) { return 'loaded' }
+    $fav = Get-Favorite $Key
+    if (-not $fav -and $Key -like 'srv:*') {
+        $fav = [pscustomobject]@{ Key = $Key; Name = $Name; Source = 'srv'; Id = $Key.Substring(4); Path = ''; DocPw = '' }
+    }
+    if (-not $fav) { throw "Dokument '$Name' ist weder Favorit noch auf dem Royal Server bekannt. Bitte einmal im Launcher öffnen." }
+    if ($script:Pending) { throw 'Der Launcher lädt gerade ein anderes Dokument – bitte kurz warten.' }
+    Open-Favorite $fav
+    return 'loading'
+}
+
 function Find-WartungMatches {
-    param([string]$Customer, $Devices)
+    param([string]$Customer, $Devices, [string]$DocKey)
     $all = Get-AllConnEntries
-    $custKeys = @(Find-CustomerDocKeys $Customer)
+    $needsLoad = ''
+    if ($DocKey) {
+        # fest verknüpftes Kundendokument: nur dort suchen (ggf. erst laden)
+        $custKeys = @($DocKey)
+        if (-not $script:DocCache.ContainsKey($DocKey)) { $needsLoad = $DocKey }
+    } else {
+        $custKeys = @(Find-CustomerDocKeys $Customer)
+    }
     # Gibt es ein passendes Kundendokument, wird nur dort gesucht – sonst in allen geladenen
     $pool = if ($custKeys.Count) { @($all | Where-Object { $custKeys -contains $_.DocKey }) } else { $all }
     $fav = if (-not $custKeys.Count) { Find-CustomerFavorite $Customer } else { $null }
@@ -5056,9 +5094,11 @@ function Find-WartungMatches {
     }
     return [pscustomobject]@{
         devices  = @($result)
-        docs     = @($custKeys | ForEach-Object { [string]$script:DocCache[$_].Name })
+        docs     = @($custKeys | Where-Object { $script:DocCache.ContainsKey($_) } | ForEach-Object { [string]$script:DocCache[$_].Name })
         loaded   = $script:DocCache.Count
         favorite = if ($fav) { [string]$fav.Name } else { '' }
+        favKey   = if ($fav) { [string]$fav.Key } else { '' }
+        needsLoad = $needsLoad
     }
 }
 
@@ -5073,13 +5113,21 @@ function Start-ConnFromWartung {
     if ($c.Proto -notin 'RDP', 'SSH', 'Web') { throw "Verbindungstyp '$($c.Typ)' kann nicht direkt gestartet werden." }
     if ($c.DocKey) { $script:LoginDocKey = $c.DocKey }
     if ($Choose -or $settings.AskLoginOnConnect) {
-        $login = Show-LoginChooser $c
+        $login = Show-WartungLoginChooser $c
         if (-not $login) { Set-Status 'Verbinden abgebrochen.'; return $false }
     } else {
         $login = Get-DefaultLogin $c
     }
     Invoke-ConnStart $c $login
     return $true
+}
+
+# Kontoauswahl (Hauptadmin, zugeordnetes Credential oder Suche in den Credentials des Kunden) über dem Wartungsfenster
+function Show-WartungLoginChooser {
+    param($c)
+    $script:DialogOwner = $script:WartungWin
+    try { return (Show-LoginChooser $c) }
+    finally { $script:DialogOwner = $null }
 }
 
 # Nur Web- und Mail-Links nach außen geben (Browser bzw. Mailprogramm)
@@ -5121,7 +5169,9 @@ function Invoke-WartungMessage {
     try {
         switch ([string]$m.cmd) {
             'hello' { $reply.data = [pscustomobject]@{ version = $script:AppVersion; loaded = $script:DocCache.Count } }
-            'match' { $reply.data = Find-WartungMatches ([string]$m.cust) $m.devices }
+            'match' { $reply.data = Find-WartungMatches ([string]$m.cust) $m.devices ([string]$m.docKey) }
+            'docs'  { $reply.data = @(Get-WartungDocs) }
+            'loadDoc' { $reply.data = Open-WartungDoc ([string]$m.key) ([string]$m.name) }
             'open' {
                 $c = Find-ConnByKey ([string]$m.key)
                 $reply.data = Start-ConnFromWartung $c -Choose:([bool]$m.choose)
@@ -5132,9 +5182,22 @@ function Invoke-WartungMessage {
                 $c = Get-AllConnEntries | Where-Object { $_.Proto -eq 'RDP' -and $hk -and (Get-HostKey $_.Host) -eq $hk } | Select-Object -First 1
                 if ($c) { $reply.data = Start-ConnFromWartung $c -Choose:([bool]$m.choose) }
                 else {
-                    $tmp = [pscustomobject]@{ Name = $(if ($m.label) { [string]$m.label } else { [string]$m.host }); Host = [string]$m.host; Port = 0; Proto = 'RDP'; Typ = 'RDP' }
-                    Invoke-ConnStart $tmp (New-Login 'None' ([string]$m.user) '' 'aus dem Wartungstool')
-                    $reply.data = $true
+                    # Kein Royal-Eintrag: Credentials aus dem Dokument des Kunden anbieten
+                    $docKey = if ($m.docKey) { [string]$m.docKey } else { @(Find-CustomerDocKeys ([string]$m.cust))[0] }
+                    if (-not $docKey) { $docKey = $script:DocKey }
+                    $tmp = [pscustomobject]@{ Name = $(if ($m.label) { [string]$m.label } else { [string]$m.host }); Host = [string]$m.host; Port = 0
+                                              Proto = 'RDP'; Typ = 'RDP'; DocKey = $docKey; Cred = $null; CredVia = '' }
+                    $login = $null
+                    if ($m.choose -or $settings.AskLoginOnConnect) {
+                        if ($docKey) { $script:LoginDocKey = $docKey }
+                        $login = Show-WartungLoginChooser $tmp
+                        if (-not $login) { Set-Status 'Verbinden abgebrochen.'; $reply.data = $false }
+                    } else {
+                        $ma = Get-MainAdmin $docKey
+                        $login = if ($ma -and -not $m.user) { New-Login 'Main' $ma.User (Get-MainAdminPassword $ma) 'Hauptadmin' }
+                                 else { New-Login 'None' ([string]$m.user) '' 'aus dem Wartungstool' }
+                    }
+                    if ($login) { Invoke-ConnStart $tmp $login; $reply.data = $true }
                 }
             }
             'loadCustomer' {

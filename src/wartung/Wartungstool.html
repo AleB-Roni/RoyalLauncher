@@ -401,25 +401,56 @@ const RL=(()=>{
 let RMATCH=null; // {sig,pending,data,error,byName:Map(Gerätename → Treffer)}
 const PROTO_ICON={RDP:"monitor",Web:"link",SSH:"server"};
 const protoLabel=m=>m.proto==="Andere"?(m.typ||"Andere"):m.proto;
+// Fest verknüpftes Royal-Dokument des Kunden ({key,name}) – sonst wird über den Namen gesucht
+const royalDocOf=s=>{const c=s&&custById(s.custId);return c&&c.royal&&c.royal.key?c.royal:null;};
+const ROYAL_LOAD_TRIED=new Set();
+const normKey=t=>String(t||"").toLowerCase().replace(/[^a-z0-9äöüß]/g,"");
+function royalLoadDoc(rd,manual){
+  if(!rd)return;
+  if(!manual&&ROYAL_LOAD_TRIED.has(rd.key))return;
+  ROYAL_LOAD_TRIED.add(rd.key);
+  RL.call("loadDoc",{key:rd.key,name:rd.name})
+    .then(r=>{if(r==="loaded")royalMatch(true);else toast(`„${rd.name}“ wird geladen …`,"dl");})
+    .catch(e=>toast(e.message,"x"));
+}
 function royalMatch(force){
   if(!RL||!ACTIVE)return;
-  const s=ACTIVE,sig=s.id+"|"+s.custName+"|"+s.devices.map(d=>d.name+"#"+(d.rdp||"")+"#"+(d.link||"")).join("|");
+  const s=ACTIVE,rd=royalDocOf(s);
+  const sig=s.id+"|"+s.custName+"|"+(rd?rd.key:"")+"|"+s.devices.map(d=>d.name+"#"+(d.rdp||"")+"#"+(d.link||"")).join("|");
   if(!force&&RMATCH&&RMATCH.sig===sig)return;
   const cur=RMATCH={sig,pending:true,data:null,error:"",byName:new Map()};
   refreshRoyal();
-  RL.call("match",{cust:s.custName,devices:s.devices.map(d=>({name:d.name,rdp:d.rdp||"",link:d.link||""}))})
-    .then(data=>{if(RMATCH!==cur)return;cur.pending=false;cur.data=data;(data.devices||[]).forEach(x=>cur.byName.set(x.name,x.matches||[]));refreshRoyal();})
+  RL.call("match",{cust:s.custName,docKey:rd?rd.key:"",devices:s.devices.map(d=>({name:d.name,rdp:d.rdp||"",link:d.link||""}))})
+    .then(data=>{if(RMATCH!==cur)return;cur.pending=false;cur.data=data;(data.devices||[]).forEach(x=>cur.byName.set(x.name,x.matches||[]));refreshRoyal();
+      if(data.needsLoad&&rd)royalLoadDoc(rd,false);})
     .catch(err=>{if(RMATCH!==cur)return;cur.pending=false;cur.error=err.message;refreshRoyal();});
 }
+// Alle Kunden ohne Verknüpfung automatisch dem Royal-Dokument mit passendem Namen zuordnen
+function royalAutoAssign(){
+  RL.call("docs").then(docs=>{
+    let n=0;const amb=[];
+    DB.customers.forEach(c=>{
+      if(c.royal&&c.royal.key)return;
+      const ck=normKey(c.name);if(ck.length<2)return;
+      const hits=docs.filter(d=>{const dk=normKey(String(d.name).split(/[\\/]/).pop());return dk===ck||dk.includes(ck)||(dk.length>=3&&ck.includes(dk));});
+      const exact=hits.filter(d=>normKey(String(d.name).split(/[\\/]/).pop())===ck);
+      const pick=exact.length===1?exact[0]:hits.length===1?hits[0]:null;
+      if(pick){c.royal={key:pick.key,name:pick.name};n++;}else if(hits.length>1)amb.push(c.name);
+    });
+    saveDB();render();
+    toast(`${n} Kunde(n) zugeordnet`+(amb.length?` · ${amb.length} mehrdeutig (im Kunden-Dialog wählen)`:""),"monitor");
+  }).catch(e=>toast(e.message,"x"));
+}
+const royalAsk=()=>!!DB.settings.royalAsk;
 function royalOpen(m,choose){
   if(!m.canStart){toast(`${protoLabel(m)} kann nicht direkt gestartet werden`,"x");return;}
-  RL.call("open",{key:m.key,choose:!!choose})
+  RL.call("open",{key:m.key,choose:!!choose||royalAsk()})
     .then(ok=>{if(ok!==false)toast(`${protoLabel(m)}: ${m.name}`,PROTO_ICON[m.proto]||"server");})
     .catch(e=>toast(e.message,"x"));
 }
 function royalChip(m){
   const tip=[`${protoLabel(m)} · ${m.name}`,m.host,m.user?"Benutzer: "+m.user:"",`${m.doc} ${m.path}`.trim(),
-    m.canStart?"Klick: verbinden · Rechtsklick: mit anderem Konto":"kann nicht direkt gestartet werden"].filter(Boolean).join("\n");
+    m.canStart?(royalAsk()?"Klick: Konto wählen und verbinden":"Klick: mit Standard-Konto verbinden · Rechtsklick: Konto wählen"):"kann nicht direkt gestartet werden"].filter(Boolean).join("\n");
   return h("button",{class:"rdp royal"+(m.canStart?"":" off"),title:tip,
     onclick:e=>{e.stopPropagation();royalOpen(m,false);},
     oncontextmenu:e=>{e.preventDefault();e.stopPropagation();royalOpen(m,true);}},
@@ -432,9 +463,13 @@ function fillRoyal(el,dev){
   const ms=RMATCH.byName.get(dev.name)||[];
   if(!ms.length){el.append(h("span",{class:"pill",title:"Keine passende Verbindung in den geladenen Royal-Dokumenten.\nTipp: Gerätename wie in Royal TS benennen oder RDP-Host/Web-Link im Struktur-Editor eintragen."},"Royal: –"));return;}
   el.append(royalChip(ms[0]));
+  if(ms[0].canStart)el.append(h("button",{class:"rdp",title:"Verbinden als … – Hauptadmin oder ein Credential des Kunden wählen (mit Suche)",
+    onclick:e=>{e.stopPropagation();royalOpen(ms[0],true);}},ic("user",10)));
   if(ms.length>1){
     const more=h("button",{class:"rdp",title:`${ms.length} mögliche Verbindungen – auswählen`},ic("down",10),String(ms.length));
-    more.onclick=e=>{e.stopPropagation();showMenu(more,ms.map(m=>({label:`${protoLabel(m)} · ${m.name}${m.host?" · "+m.host:""}`,icon:PROTO_ICON[m.proto]||"server",fn:()=>royalOpen(m,false)})));};
+    more.onclick=e=>{e.stopPropagation();showMenu(more,ms.flatMap(m=>[
+      {label:`${protoLabel(m)} · ${m.name}${m.host?" · "+m.host:""}`,icon:PROTO_ICON[m.proto]||"server",fn:()=>royalOpen(m,false)},
+      {label:"    … als (Konto wählen)",icon:"user",fn:()=>royalOpen(m,true)}]));};
     el.append(more);
   }
 }
@@ -442,13 +477,20 @@ function royalInfo(){
   const el=h("div",{class:"rinfo",id:"royalInfo"});
   if(!RMATCH||RMATCH.pending){el.append(ic("search",11),"Royal-Verbindungen werden zugeordnet …");return el;}
   if(RMATCH.error){el.append(ic("x",11),"RoyalLauncher: "+RMATCH.error);return el;}
-  const d=RMATCH.data||{},docs=d.docs||[];
+  const d=RMATCH.data||{},docs=d.docs||[],rd=royalDocOf(ACTIVE);
   const n=ACTIVE?ACTIVE.devices.filter(x=>(RMATCH.byName.get(x.name)||[]).length).length:0;
   el.append(ic("monitor",11));
-  if(docs.length)el.append("Royal: ",h("b",null,docs.join(", ")),` · ${n}/${ACTIVE.devices.length} Geräte zugeordnet`);
+  if(rd&&d.needsLoad){
+    el.append("Royal: ",h("b",null,rd.name)," wird geladen … (falls nötig im Launcher am Royal Server anmelden)",
+      btn("Erneut laden","sm",()=>royalLoadDoc(rd,true),"dl"));
+    return el;
+  }
+  if(rd&&docs.length)el.append("Royal (verknüpft): ",h("b",null,docs.join(", ")),` · ${n}/${ACTIVE.devices.length} Geräte zugeordnet`);
+  else if(docs.length)el.append("Royal: ",h("b",null,docs.join(", ")),` · ${n}/${ACTIVE.devices.length} Geräte zugeordnet`);
   else if(d.loaded)el.append(`Kein eigenes Royal-Dokument für „${ACTIVE.custName}“ geladen – gesucht in ${d.loaded} Dokument(en) · ${n}/${ACTIVE.devices.length} zugeordnet`);
   else el.append("Im RoyalLauncher ist noch kein Dokument geladen.");
   if(!docs.length&&d.favorite)el.append(btn(`„${d.favorite}“ laden`,"sm",()=>RL.call("loadCustomer",{cust:ACTIVE.custName}).then(()=>toast("Kundendokument wird geladen …","dl")).catch(e=>toast(e.message,"x")),"dl"));
+  if(!rd&&ACTIVE.custId)el.append(btn("Royal-Dokument verknüpfen","ghost sm",()=>editCustomer(ACTIVE.custId),"link"));
   el.append(btn("Neu zuordnen","ghost sm",()=>royalMatch(true),"search"));
   return el;
 }
@@ -613,10 +655,10 @@ function buildTxt(s,empty){
 // ═════════════════════════════════════════════════════════
 //  RDP
 // ═════════════════════════════════════════════════════════
-function launchRdp(t){
+function launchRdp(t,choose){
   if(!t||!t.host){toast("Kein Host hinterlegt","x");return;}
   if(RL){
-    RL.call("openHost",{host:t.host,label:t.label||t.host,user:t.user||""})
+    RL.call("openHost",{host:t.host,label:t.label||t.host,user:t.user||"",cust:ACTIVE?ACTIVE.custName:(t.cust||""),docKey:t.docKey||((royalDocOf(ACTIVE)||{}).key)||"",choose:!!choose||royalAsk()})
       .then(ok=>{if(ok!==false)toast("RDP: "+(t.label||t.host),"monitor");}).catch(e=>toast(e.message,"x"));
     return;
   }
@@ -638,7 +680,8 @@ function launchRdp(t){
   download(safeName(t.label||t.host)+".rdp",rdp,"application/x-rdp");
   toast("RDP-Datei: "+(t.label||t.host),"monitor");
 }
-function rdpChip(t){return h("button",{class:"rdp",title:`RDP → ${t.host}${t.user?" ("+t.user+")":""}`,onclick:e=>{e.stopPropagation();launchRdp(t);}},ic("monitor",10),t.label||t.host);}
+function rdpChip(t){return h("button",{class:"rdp",title:`RDP → ${t.host}${t.user?" ("+t.user+")":""}`+(RL?"\nRechtsklick: Konto wählen":""),
+  onclick:e=>{e.stopPropagation();launchRdp(t);},oncontextmenu:RL?e=>{e.preventDefault();e.stopPropagation();launchRdp(t,true);}:null},ic("monitor",10),t.label||t.host);}
 
 // ═════════════════════════════════════════════════════════
 //  MODAL / MENÜ
@@ -671,7 +714,7 @@ function confirmBox(text,okLabel,cb,danger){
 function showMenu(anchor,items){
   document.querySelectorAll(".menu").forEach(m=>m.remove());
   const m=h("div",{class:"menu"});
-  items.forEach(it=>{if(it==="-"){m.append(h("hr"));return;}m.append(h("button",{onclick:()=>{m.remove();it.fn();},style:it.danger?"color:var(--red)":""},ic(it.icon||"file",12),it.label));});
+  items.forEach(it=>{if(!it)return;if(it==="-"){m.append(h("hr"));return;}m.append(h("button",{onclick:()=>{m.remove();it.fn();},style:it.danger?"color:var(--red)":""},ic(it.icon||"file",12),it.label));});
   document.body.append(m);
   const r=anchor.getBoundingClientRect();
   m.style.top=(r.bottom+4)+"px";m.style.left=Math.max(8,Math.min(r.right-m.offsetWidth,innerWidth-m.offsetWidth-8))+"px";
@@ -700,6 +743,7 @@ function renderHeader(){
       {label:"TXT direkt öffnen",icon:"file",fn:openTxtAdhoc},
       {label:"Mehrere .txt als Vorlagen importieren",icon:"ul",fn:bulkImport},
       "-",
+      RL?{label:"Royal-Dokumente automatisch zuordnen",icon:"monitor",fn:royalAutoAssign}:null,
       {label:"Kategorien verwalten",icon:"tag",fn:openCats},
       {label:"Export-Verlauf",icon:"clock",fn:openHistory},
       {label:"Einstellungen (RDP, Mail)",icon:"gear",fn:openSettings},
@@ -778,7 +822,8 @@ function customerCard(c){
   card.append(h("div",{class:"cust-h"},
     h("div",{class:"ava"},(c.name||"?").charAt(0).toUpperCase()),
     h("div",{class:"cust-n"},h("b",null,c.name),h("small",null,`${n} Wartungsart${n===1?"":"en"}`+(c.rdp.length?` · ${c.rdp.length} RDP`:""))),
-    ...c.rdp.map(rdpChip),
+    ...c.rdp.map(r=>rdpChip(Object.assign({cust:c.name,docKey:c.royal&&c.royal.key||""},r))),
+    RL&&c.royal&&c.royal.key?h("span",{class:"pill ok",title:"Verknüpftes Royal-Dokument: "+c.royal.name},ic("monitor",9)," ",String(c.royal.name).split(/[\\/]/).pop()):null,
     c.link?h("a",{class:"btn icon",href:c.link,target:"_blank",rel:"noopener",title:c.link},ic("link",12)):null,
     ibtn("edit",()=>editCustomer(c.id),"Kunde & RDP-Verbindungen bearbeiten")));
 
@@ -817,6 +862,24 @@ function editCustomer(id){
   if(isNew)c.name="";
   const nm=h("input",{class:"in",value:c.name,placeholder:"z. B. DAI"});nm.oninput=()=>c.name=nm.value;
   const ln=h("input",{class:"in",value:c.link,placeholder:"https://… (optional, z. B. Kundenwiki)"});ln.oninput=()=>c.link=ln.value;
+  let royalSel=null;
+  if(RL){
+    royalSel=h("select",{class:"in",style:"width:100%"},h("option",{value:""},"Lade Royal-Dokumente …"));
+    const fill=docs=>{
+      royalSel.innerHTML="";
+      const cur=c.royal&&c.royal.key||"";
+      if(cur&&!docs.some(d=>d.key===cur))docs=[{key:cur,name:c.royal.name+" (nicht verfügbar)",fav:false,loaded:false}].concat(docs);
+      const ck=normKey(nm.value);
+      royalSel.append(h("option",{value:"",selected:!cur},"Automatisch – nach Kundenname suchen"));
+      docs.forEach(d=>{
+        const dk=normKey(String(d.name).split(/[\\/]/).pop());
+        const sugg=!cur&&ck.length>=2&&(dk===ck||dk.includes(ck));
+        royalSel.append(h("option",{value:d.key,selected:d.key===cur},(sugg?"★ ":"")+d.name+(d.loaded?"  · geladen":d.fav?"  · Favorit":"")));
+      });
+    };
+    royalSel.onchange=()=>{const o=royalSel.selectedOptions[0];c.royal=royalSel.value?{key:royalSel.value,name:o.textContent.replace(/^★ /,"").replace(/ {2}· (geladen|Favorit)$/,"").replace(/ \(nicht verfügbar\)$/,"")}:null;};
+    RL.call("docs").then(fill).catch(e=>{royalSel.innerHTML="";royalSel.append(h("option",{value:""},"Fehler: "+e.message));});
+  }
   const rdpBox=h("div");
   function drawRdp(){
     rdpBox.innerHTML="";
@@ -831,7 +894,9 @@ function editCustomer(id){
   }
   drawRdp();
   const body=h("div",null,
-    h("div",{class:"frm"},h("span",{class:"lbl"},"Name"),nm,h("span",{class:"lbl"},"Link"),ln),
+    h("div",{class:"frm"},h("span",{class:"lbl"},"Name"),nm,h("span",{class:"lbl"},"Link"),ln,
+      royalSel?h("span",{class:"lbl"},"Royal TS"):null,royalSel,
+      royalSel?h("span"):null,royalSel?h("div",{style:"font-size:10.5px;color:var(--t3)"},"Royal-Dokument dieses Kunden. Beim Start einer Wartung wird es automatisch geladen und nur darin nach Verbindungen und Credentials gesucht. ★ = Vorschlag nach Name."):null),
     h("div",{style:"display:flex;align-items:center;margin:18px 0 8px"},h("span",{class:"lbl",style:"flex:1"},"RDP-Verbindungen"),
       btn("Verbindung","sm",()=>{c.rdp.push({label:"",host:"",user:""});drawRdp();},"plus")),
     rdpBox);
@@ -839,9 +904,10 @@ function editCustomer(id){
   if(!isNew)footer.push(btn("Kunde löschen","danger",()=>confirmBox(`Kunde „${c.name}“ mit allen Vorlagen löschen?`,"Löschen",()=>{DB.customers=DB.customers.filter(x=>x.id!==id);saveDB();m.close();render();},true),"trash"),h("div",{class:"sp"}));
   footer.push(btn("Abbrechen","",()=>m.close()),btn("Speichern","primary",()=>{
     c.name=(c.name||"").trim();if(!c.name){nm.focus();nm.style.borderColor="var(--red)";return;}
+    if(isNew||!c.royal)RMATCH=null;
     c.rdp=c.rdp.filter(r=>r.host&&r.host.trim()).map(r=>({label:(r.label||"").trim()||r.host.trim(),host:r.host.trim(),user:(r.user||"").trim()}));
     if(isNew)DB.customers.push(c);else DB.customers[DB.customers.findIndex(x=>x.id===id)]=c;
-    if(ACTIVE&&ACTIVE.custId===c.id){ACTIVE.custName=c.name;flushActive();}
+    if(ACTIVE&&ACTIVE.custId===c.id){ACTIVE.custName=c.name;flushActive();RMATCH=null;}
     saveDB();m.close();render();toast(isNew?"Kunde angelegt":"Kunde gespeichert");
   },"save"));
   const m=openModal({title:isNew?"Neuer Kunde":"Kunde bearbeiten",icon:"user",body,footer});
@@ -973,6 +1039,9 @@ function renderRun(){
   main.append(h("div",{class:"toolbar"},
     h("div",{class:"search"},ic("search",12),qIn),
     h("label",{class:"chk"},openChk,"Nur offene"),
+    RL?(()=>{const a=h("input",{type:"checkbox",checked:royalAsk()});
+      a.onchange=()=>{DB.settings.royalAsk=a.checked;saveDB();refreshRoyal();toast(a.checked?"Beim Verbinden wird nach dem Konto gefragt":"Verbinden mit Standard-Konto","user");};
+      return h("label",{class:"chk",title:"Vor jedem Verbinden Hauptadmin oder ein Credential des Kunden auswählen (mit Suche)"},a,"Konto wählen");})():null,
     DB.cats.length?sel([["","Alle Kategorien"],...DB.cats.map(c=>[c.id,c.name])],flt.cat,v=>{flt.cat=v;drawDevs();}):null,
     sel([["std","Reihenfolge: Standard"],["az","A–Z"],["cat","Nach Kategorie"],["open","Offene zuerst"]],flt.sort,v=>{flt.sort=v;drawDevs();}),
     h("div",{class:"sp"}),
