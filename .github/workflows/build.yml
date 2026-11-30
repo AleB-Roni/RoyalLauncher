@@ -41,12 +41,14 @@ jobs:
           Copy-Item README.md dist\
           Compress-Archive -Path dist\* -DestinationPath "RoyalLauncher-${{ steps.ver.outputs.version }}.zip" -Force
 
+      # Darf scheitern (z. B. volles Artefakt-Kontingent des Kontos) – das Release ist davon unabhängig
       - name: Build-Ergebnis hochladen
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: RoyalLauncher-${{ steps.ver.outputs.version }}
           path: dist/
-          retention-days: 30
+          retention-days: 7
 
       - name: Release veröffentlichen
         if: github.ref_type == 'tag'
