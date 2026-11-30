@@ -273,6 +273,7 @@ function Get-AllRoyalObjects {
 
     $list = New-Object System.Collections.Generic.List[object]
     foreach ($c in $items) {
+        Invoke-UiPump
         if ($null -eq $c) { continue }
         $id = Get-ObjId $c
         if (-not $id -or $script:ObjById.ContainsKey($id)) { continue }
@@ -298,6 +299,7 @@ function Get-AllRoyalObjects {
         foreach ($c in $list.ToArray()) { if ($c.GetType().Name -eq 'RoyalFolder') { $stack.Push($c) } }
         while ($stack.Count -gt 0) {
             $folder = $stack.Pop()
+            Invoke-UiPump
             foreach ($c in (Get-ChildObjects $folder)) {
                 if ($null -eq $c) { continue }
                 $id = Get-ObjId $c
@@ -576,15 +578,58 @@ $script:PollTimer.Add_Tick({
     }
 })
 
+# Open-RoyalDocument dauert bei großen Dokumenten spürbar – im eigenen Runspace ausführen, solange hält
+# Invoke-UiPump das Fenster am Leben. Das Dokument ist ein normales .NET-Objekt und wird danach hier verwendet.
+$script:DocOpenScript = {
+    param($path, $pw, $user, $modulePath)
+    $ErrorActionPreference = 'Stop'
+    if ($modulePath) { $env:PSModulePath = $modulePath }
+    if (-not (Get-Module RoyalDocument.PowerShell)) { Import-Module RoyalDocument.PowerShell }
+    $store = New-RoyalStore -UserName $user
+    $a = @{ Store = $store; FileName = $path }
+    if ($pw -and $pw.Length -gt 0) { $a.Password = $pw }
+    $doc = Open-RoyalDocument @a
+    [pscustomobject]@{ Store = $store; Doc = $doc }
+}.ToString()
+
+function Open-RoyalDocumentAsync {
+    param([string]$Path, [System.Security.SecureString]$DocPassword)
+    if (-not $script:DocRunspace -or $script:DocRunspace.RunspaceStateInfo.State -ne 'Opened') {
+        $script:DocRunspace = [runspacefactory]::CreateRunspace()
+        $script:DocRunspace.Open()
+    }
+    $ps = [powershell]::Create()
+    $ps.Runspace = $script:DocRunspace
+    [void]$ps.AddScript($script:DocOpenScript).AddArgument($Path).AddArgument($DocPassword).AddArgument("$env:USERDOMAIN\$env:USERNAME").AddArgument($env:PSModulePath)
+    try {
+        $h = $ps.BeginInvoke()
+        while (-not $h.IsCompleted) { Invoke-UiPump -Force; Start-Sleep -Milliseconds 25 }
+        $out = $ps.EndInvoke($h)
+        if ($ps.Streams.Error.Count) { throw $ps.Streams.Error[0].Exception }
+        $r = @($out)[0]
+        if (-not $r) { throw 'Open-RoyalDocument hat nichts zurückgegeben.' }
+        $script:Store = Get-Base $r.Store
+        $script:Doc = Get-Base $r.Doc
+    } finally {
+        $ps.Dispose()
+    }
+}
+
 function Open-LocalDocument {
     param([string]$Path, [System.Security.SecureString]$DocPassword)
     # Dokumente im Zwischenspeicher bleiben geöffnet; nur ungespeicherte werden geschlossen
     if ($script:Doc -and -not (Test-DocCached $script:Doc)) { try { Close-RoyalDocument -Document $script:Doc } catch { } }
-    $script:Store = New-RoyalStore -UserName "$env:USERDOMAIN\$env:USERNAME"
-    $openArgs = @{ Store = $script:Store; FileName = $Path }
-    if ($DocPassword -and $DocPassword.Length -gt 0) { $openArgs.Password = $DocPassword }
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $script:Doc = Open-RoyalDocument @openArgs
+    try {
+        Open-RoyalDocumentAsync -Path $Path -DocPassword $DocPassword
+    } catch {
+        # Fallback: wie bisher direkt öffnen (z. B. falls das Modul im Hintergrund nicht lädt)
+        Write-Log "Öffnen im Hintergrund fehlgeschlagen, öffne direkt: $($_.Exception.Message)"
+        $script:Store = New-RoyalStore -UserName "$env:USERDOMAIN\$env:USERNAME"
+        $openArgs = @{ Store = $script:Store; FileName = $Path }
+        if ($DocPassword -and $DocPassword.Length -gt 0) { $openArgs.Password = $DocPassword }
+        $script:Doc = Open-RoyalDocument @openArgs
+    }
     Write-Log "Open-RoyalDocument: $($sw.ElapsedMilliseconds) ms, Typ=$(if ($script:Doc) { $script:Doc.GetType().FullName } else { 'NULL' })"
     if (-not $script:Doc) { throw "Open-RoyalDocument hat kein Dokument zurückgegeben (Dokument-Passwort?). Details: $script:LogFile" }
 }
@@ -618,6 +663,17 @@ function ConvertTo-WebUrl {
     return $u.AbsoluteUri
 }
 
+# Hält das Fenster bei langen Schleifen am Leben: zeichnet neu und verarbeitet Windows-Nachrichten
+# (kein "Keine Rückmeldung"), Klicks werden aber erst danach ausgeführt – daher keine Überschneidungen.
+$script:PumpSw = [Diagnostics.Stopwatch]::StartNew()
+function Invoke-UiPump {
+    param([switch]$Force)
+    if (-not $Force -and $script:PumpSw.ElapsedMilliseconds -lt 120) { return }
+    $script:PumpSw.Restart()
+    if (-not $window) { return }
+    try { $window.Dispatcher.Invoke([action] {}, [System.Windows.Threading.DispatcherPriority]::Render) } catch { }
+}
+
 # ---------------------------------------------------------------- Index aufbauen
 function Build-Index {
     $script:ParentMap = @{}
@@ -630,6 +686,7 @@ function Build-Index {
     $inlineById = @{}
 
     foreach ($o in $all) {
+        Invoke-UiPump
         if ($o.GetType().Name -ne 'RoyalCredential') { continue }
         $desc = [string](Get-Prop $o 'Description')
         $e = [pscustomobject]@{
@@ -655,6 +712,7 @@ function Build-Index {
 
     # Inline-Credentials (CredentialMode 2) an Verbindungen/Ordnern
     foreach ($o in $all) {
+        Invoke-UiPump
         if ($o.GetType().Name -eq 'RoyalCredential') { continue }
         if ([int](Get-Prop $o 'CredentialMode') -ne 2) { continue }
         $user = [string](Get-Prop $o 'CredentialUsername', 'CredentialUserName')
@@ -705,6 +763,7 @@ function Build-Index {
 
     $conns = New-Object System.Collections.Generic.List[object]
     foreach ($o in $all) {
+        Invoke-UiPump
         $t = $o.GetType().Name
         if ($t -eq 'RoyalCredential') { continue }
         $hasCredProps = $o.PSObject.Properties['CredentialMode'] -or $o.PSObject.Properties['CredentialFromParent']
@@ -758,6 +817,7 @@ function Build-Index {
     }
 
     foreach ($e in $entries) {
+        Invoke-UiPump
         $e.UsageCount  = $e.Usages.Count
         $pw = Get-Prop $e.Source $e.PwProps
         $e.HasPassword = if ($pw) { 'ja' } else { '–' }
@@ -2273,7 +2333,7 @@ $script:SettingsXaml = @'
         </Grid>
         <CheckBox x:Name="ChkSetAskLogin" Margin="0,8,0,0" Content="Vor jedem Verbinden fragen, mit welchem Konto"/>
         <CheckBox x:Name="ChkSetAutoLoadFavs" Margin="0,8,0,0"
-                  Content="Alle Favoriten-Dokumente beim Start laden und als Kundenliste an der Seite anzeigen"/>
+                  Content="Favoriten als Kundenliste an der Seite anzeigen und beim Start fragen, ob alle geöffnet werden sollen"/>
         <CheckBox x:Name="ChkSetAutoIcons" Margin="0,8,0,0" Content="Symbole automatisch anhand des Namens wählen (z. B. DC, Exchange, SQL)"/>
         <CheckBox x:Name="ChkSetDiskCache" Margin="0,8,0,0"
                   Content="Favoriten auch nach Programmneustart verfügbar halten (verschlüsselter Zwischenspeicher)"/>
@@ -4073,14 +4133,16 @@ function New-FolderTile {
 
 function Get-TileItems {
     param([object[]]$Filtered, [bool]$Custom)
+    # Ohne Treffer kommt hier $null an – das würde unten einmal als "Verbindung" durchlaufen
+    $Filtered = @($Filtered | Where-Object { $_ })
     $searching = [bool]$ui.TxtSearch.Text.Trim() -or [bool]$ui.ChkFavOnly.IsChecked
     $favs = @(); $folders = @(); $conns = @()
 
     if ($searching) {
         # Bei Suche/Filter: alle Treffer flach anzeigen (im gewählten Ordner bzw. überall)
         $scope = if ($Custom) { @(Get-CustomScopeEntries $Filtered) } else { @($Filtered | Where-Object { Test-InFolder (Get-EPath $_) $script:SelectedFolder }) }
-        $favs  = @($scope | Where-Object { $_.IsFav })
-        $conns = @($scope | Where-Object { -not $_.IsFav })
+        $favs  = @($scope | Where-Object { $_ -and $_.IsFav })
+        $conns = @($scope | Where-Object { $_ -and -not $_.IsFav })
         foreach ($c in $favs) { $c.TileGroup = '★  Favoriten' }
         foreach ($c in $conns) { $c.TileGroup = 'Suchergebnisse' }
         return @($favs + $conns)
@@ -4252,6 +4314,20 @@ function Set-TileGroups {
 
 # ================================================================ Alle Favoriten laden + Kundenliste
 $script:FavQueue = New-Object System.Collections.ArrayList
+
+# Beim Start fragen, ob wieder alle Favoriten geöffnet werden sollen. Bei "Nein" wird ein Dokument erst
+# geladen, wenn es in der Kundenliste angeklickt wird.
+function Request-LoadAllFavorites {
+    $n = @(Get-Favorites).Count
+    $r = [System.Windows.MessageBox]::Show($window,
+        "Sollen wieder alle $n Favoriten-Dokumente geöffnet werden?`n`nNein: Die Kunden stehen in der Liste und werden erst geöffnet, wenn du sie anklickst.",
+        'RoyalLauncher – Favoriten öffnen', 'YesNo', 'Question', 'Yes')
+    if ($r -eq 'Yes') { Start-LoadAllFavorites }
+    else {
+        Update-DocsSidebar
+        Set-Status "$n Favoriten bereit – Kunde anklicken, um ihn zu öffnen."
+    }
+}
 
 function Start-LoadAllFavorites {
     $favs = @(Get-Favorites)
@@ -5694,6 +5770,6 @@ try {
     [System.Windows.MessageBox]::Show("Fehler beim Anwenden der Einstellungen:`n`n$($_.Exception.Message)`n`nDas Tool startet mit Standardwerten.", 'RoyalLauncher', 'OK', 'Warning') | Out-Null
 }
 $window.Add_ContentRendered({
-    if ($settings.AutoLoadFavs -and (Get-Favorites).Count) { [void]$window.Dispatcher.BeginInvoke([action] { Start-LoadAllFavorites }) }
+    if ($settings.AutoLoadFavs -and (Get-Favorites).Count) { [void]$window.Dispatcher.BeginInvoke([action] { Request-LoadAllFavorites }) }
 })
 [void]$window.ShowDialog()
