@@ -15,6 +15,13 @@ namespace RoyalLauncher
             base.OnStartup(e);
         }
 
+        protected override void OnExit(ExitEventArgs e)
+        {
+            base.OnExit(e);
+            // Hintergrund-Threads (z. B. der Royal-Module) dürfen den Prozess nicht am Leben halten
+            Environment.Exit(e.ApplicationExitCode);
+        }
+
         void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
         {
             e.Handled = true;

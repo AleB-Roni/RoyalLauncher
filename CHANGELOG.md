@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.0.3
+- Update-Funktion: RoyalLauncher beendet sich vor dem Ersetzen der Dateien jetzt vollständig (Hintergrund-Threads hielten den Prozess am Leben); das Update-Skript wartet höchstens 20 s, beendet den Prozess notfalls selbst, verträgt Umlaute im Pfad und schreibt ein Protokoll (`%LOCALAPPDATA%\RoyalLauncher\update\install.log`)
+
 ## 3.0.2
 - Wartungsfenster: WebView2-Loader für 64 Bit (und ARM64) wird jetzt mitgeliefert – behebt endgültig den Fehler 0x8007000B
 - Dateien in die Sitzung: einfach in das Sitzungsfenster ziehen oder Knopf „Dateien senden …“ – die Dateien werden per Zwischenablage übertragen und in der Sitzung eingefügt (Strg+V, Ziel: aktives Explorer-Fenster bzw. Desktop)

@@ -73,6 +73,8 @@ namespace RoyalLauncher
                 HideFlyouts(true);
                 CloseAllSessions();
                 Close();
+                // Prozess vollständig beenden – sonst wartet das Update-Skript auf noch laufende Hintergrund-Threads
+                Application.Current.Shutdown();
             }
             catch (Exception ex)
             {

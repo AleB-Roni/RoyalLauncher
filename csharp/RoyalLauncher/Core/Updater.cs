@@ -146,21 +146,52 @@ namespace RoyalLauncher.Core
         /// Hilfsskript starten, das wartet, bis RoyalLauncher beendet ist, die Dateien ersetzt und das Programm neu startet.
         /// Danach muss sich die App selbst beenden.
         /// </summary>
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern uint GetShortPathName(string longPath, StringBuilder shortPath, uint size);
+
+        /// <summary>8.3-Kurzname (nur ASCII) – damit cmd.exe Pfade mit Umlauten/Sonderzeichen sicher liest.</summary>
+        static string ShortPath(string path)
+        {
+            try
+            {
+                var sb = new StringBuilder(1024);
+                var n = GetShortPathName(path, sb, (uint)sb.Capacity);
+                if (n > 0 && n < sb.Capacity) return sb.ToString();
+            }
+            catch { }
+            return path;
+        }
+
         public static void StartInstaller(string newFiles)
         {
-            var app = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            newFiles = ShortPath(newFiles);
+            var app = ShortPath(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'));
             var exe = Path.Combine(app, "RoyalLauncher.exe");
             var pid = Process.GetCurrentProcess().Id;
             var root = Path.GetDirectoryName(newFiles);
             var script = Path.Combine(root, "install.cmd");
+            var log = Path.Combine(root, "install.log");
             var cmd = new StringBuilder()
                 .AppendLine("@echo off")
                 .AppendLine("title RoyalLauncher - Update")
+                .AppendLine($"set LOG=\"{log}\"")
+                .AppendLine("echo %date% %time% Update startet >> %LOG%")
                 .AppendLine("echo RoyalLauncher wird aktualisiert ...")
+                .AppendLine("set /a n=0")
+                // warten, bis RoyalLauncher beendet ist – höchstens ca. 20 s, dann notfalls beenden
                 .AppendLine(":wait")
-                .AppendLine($"tasklist /FI \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul && (timeout /t 1 /nobreak >nul & goto wait)")
-                .AppendLine($"robocopy \"{newFiles}\" \"{app}\" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul")
-                .AppendLine("if %ERRORLEVEL% GEQ 8 (echo Update fehlgeschlagen - Dateien bitte manuell aus dem ZIP kopieren. & pause & exit /b 1)")
+                .AppendLine($"tasklist /FI \"PID eq {pid}\" /NH 2>nul | find \" {pid} \" >nul")
+                .AppendLine("if errorlevel 1 goto copy")
+                .AppendLine("set /a n+=1")
+                .AppendLine($"if %n% GEQ 20 (echo Prozess {pid} reagiert nicht, wird beendet >> %LOG% & taskkill /PID {pid} /F >nul 2>&1 & ping -n 3 127.0.0.1 >nul & goto copy)")
+                .AppendLine("ping -n 2 127.0.0.1 >nul")
+                .AppendLine("goto wait")
+                .AppendLine(":copy")
+                .AppendLine($"robocopy \"{newFiles}\" \"{app}\" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >> %LOG%")
+                .AppendLine("set rc=%ERRORLEVEL%")
+                .AppendLine("echo robocopy Ergebnis %rc% >> %LOG%")
+                .AppendLine($"if %rc% GEQ 8 (echo. & echo Update fehlgeschlagen - Details: {log} & echo Dateien bitte manuell aus dem ZIP kopieren. & pause & exit /b 1)")
+                .AppendLine("echo %date% %time% Update fertig >> %LOG%")
                 .AppendLine($"start \"\" \"{exe}\"")
                 .AppendLine($"rmdir /s /q \"{newFiles}\"")
                 .ToString();
