@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Text;
 using Newtonsoft.Json;
@@ -64,7 +66,7 @@ namespace RoyalLauncher.Core
 
         public JToken GetToken(string key) => _o[key];
 
-        public void Set(string key, object value) => _o[key] = value == null ? JValue.CreateNull() : JToken.FromObject(value);
+        public void Set(string key, object value) => _o[key] = value == null ? JValue.CreateNull() : value is JToken jt ? jt : JToken.FromObject(value);
 
         // ---- häufig genutzte Werte
         public string RoyalServer { get => GetString("RoyalServer"); set => Set("RoyalServer", value); }
@@ -88,6 +90,35 @@ namespace RoyalLauncher.Core
         public string SshClient => GetString("SshClient", "Auto");
         public bool WebCopyPassword => GetBool("WebCopyPassword", true);
         public bool CredLinkCopyPassword => GetBool("CredLinkCopyPassword", true);
+        // ---- Kunden, Ansicht (gleiche Schlüssel wie die PowerShell-Version)
+        public bool AutoLoadFavs { get => GetBool("AutoLoadFavs", false); set => Set("AutoLoadFavs", value); }
+        public bool AutoIcons { get => GetBool("AutoIcons", true); set => Set("AutoIcons", value); }
+        public int TileColumns { get { var v = GetInt("TileColumns", 5); return v < 1 || v > 10 ? 5 : v; } set => Set("TileColumns", value); }
+        public string ConnLayoutMode { get => GetString("ConnLayoutMode", "List"); set => Set("ConnLayoutMode", value); }
+        public bool FavOnly { get => GetBool("FavOnly", false); set => Set("FavOnly", value); }
+        public double Zoom { get { try { var t = GetToken("Zoom"); var v = t == null ? 1.0 : (double)t; return v < 0.5 || v > 3 ? 1.0 : v; } catch { return 1.0; } } set => Set("Zoom", value); }
+
+        public HashSet<string> ConnFavs
+        {
+            get
+            {
+                var set = new HashSet<string>();
+                if (GetToken("ConnFavs") is JArray a) foreach (var x in a) { var v = (string)x; if (!string.IsNullOrEmpty(v)) set.Add(v); }
+                else if (GetToken("ConnFavs") is JValue one && one.Type == JTokenType.String) set.Add((string)one);
+                return set;
+            }
+            set => Set("ConnFavs", new JArray(value.ToArray()));
+        }
+
+        public string GetConnIcon(string id) => GetToken("ConnIcons") is JObject o ? (string)o[id] : null;
+
+        public void SetConnIcon(string id, string key)
+        {
+            var o = GetToken("ConnIcons") as JObject ?? new JObject();
+            if (string.IsNullOrEmpty(key)) o.Remove(id); else o[id] = key;
+            Set("ConnIcons", o);
+        }
+
         public int TypeDelayMs { get { var v = GetInt("TypeDelayMs", 15); return v < 1 || v > 500 ? 15 : v; } }
     }
 }

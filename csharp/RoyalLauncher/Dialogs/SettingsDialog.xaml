@@ -1,0 +1,92 @@
+<Window x:Class="RoyalLauncher.Dialogs.SettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RoyalLauncher – Einstellungen" Width="640" Height="720" MinWidth="520" MinHeight="420" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="13"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="22,18,22,12">
+      <TextBlock Text="&#xE713;" Style="{StaticResource Icon}" FontSize="18" Foreground="{DynamicResource Accent}" Margin="0,0,10,0"/>
+      <TextBlock Text="Einstellungen" FontSize="18" FontWeight="SemiBold"/>
+    </StackPanel>
+    <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Padding="22,12">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="Abbrechen" IsCancel="True" Margin="0,0,8,0"/>
+        <Button x:Name="BtnSave" Content="Speichern" Style="{StaticResource Primary}" IsDefault="True"/>
+      </StackPanel>
+    </Border>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="22,0,22,8">
+      <StackPanel>
+        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="Verbinden" Style="{StaticResource SectionTitle}"/>
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Standard-Konto beim Verbinden" VerticalAlignment="Center"/>
+              <ComboBox Grid.Column="1" x:Name="CmbDefaultLogin">
+                <ComboBoxItem Tag="Main" Content="Hauptadmin (falls festgelegt)"/>
+                <ComboBoxItem Tag="Assigned" Content="Zugeordnetes Credential"/>
+              </ComboBox>
+            </Grid>
+            <CheckBox x:Name="ChkAskLogin" Content="Vor jedem Verbinden fragen, mit welchem Konto" Margin="0,0,0,8"/>
+            <CheckBox x:Name="ChkEmbed" Content="RDP im Launcher öffnen (Tabs)" Margin="0,0,0,8"/>
+            <CheckBox x:Name="ChkAutoLogin" Content="RDP: Anmeldedaten automatisch übergeben" Margin="0,0,0,8"/>
+            <CheckBox x:Name="ChkWebPw" Content="Web: Passwort beim Öffnen in die Zwischenablage kopieren" Margin="0,0,0,8"/>
+            <CheckBox x:Name="ChkLinkPw" Content="Credential-Links: Passwort beim Öffnen in die Zwischenablage kopieren" Margin="0,0,0,10"/>
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+              <TextBlock Text="SSH-Programm" VerticalAlignment="Center"/>
+              <ComboBox Grid.Column="1" x:Name="CmbSsh">
+                <ComboBoxItem Tag="Auto" Content="Automatisch (Windows Terminal)"/>
+                <ComboBoxItem Tag="OpenSSH" Content="OpenSSH (Konsole)"/>
+                <ComboBoxItem Tag="PuTTY" Content="PuTTY"/>
+              </ComboBox>
+            </Grid>
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Eintippen: Pause zwischen Zeichen (ms)" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="1" x:Name="TxtTypeDelay"/>
+            </Grid>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Zwischenablage leeren nach (Sekunden)" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="1" x:Name="TxtClipSec"/>
+            </Grid>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="Kunden" Style="{StaticResource SectionTitle}"/>
+            <CheckBox x:Name="ChkAutoLoad" Content="Beim Start fragen, ob alle Kunden geöffnet werden sollen" Margin="0,0,0,8"/>
+            <CheckBox x:Name="ChkDiskCache" Content="Kunden auch nach Neustart ohne Royal Server öffnen (verschlüsselter Zwischenspeicher)"/>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+          <StackPanel>
+            <TextBlock Text="Darstellung" Style="{StaticResource SectionTitle}"/>
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Farbschema" VerticalAlignment="Center"/>
+              <ComboBox Grid.Column="1" x:Name="CmbTheme">
+                <ComboBoxItem Tag="System" Content="Wie Windows"/>
+                <ComboBoxItem Tag="Light" Content="Hell"/>
+                <ComboBoxItem Tag="Dark" Content="Dunkel"/>
+              </ComboBox>
+            </Grid>
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Größe" VerticalAlignment="Center"/>
+              <ComboBox Grid.Column="1" x:Name="CmbZoom"/>
+            </Grid>
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Kacheln pro Zeile" VerticalAlignment="Center"/>
+              <ComboBox Grid.Column="1" x:Name="CmbTileCols"/>
+            </Grid>
+            <CheckBox x:Name="ChkAutoIcons" Content="Symbole automatisch anhand des Namens wählen (z. B. DC, Exchange, SQL)"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

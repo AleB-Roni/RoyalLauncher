@@ -1,0 +1,24 @@
+<Window x:Class="RoyalLauncher.Dialogs.IconPicker"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RoyalLauncher – Symbol wählen" SizeToContent="WidthAndHeight" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="13"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}">
+  <Border Padding="20,16" Width="560">
+    <StackPanel>
+      <TextBlock Text="Symbol wählen" FontSize="17" FontWeight="SemiBold"/>
+      <TextBlock Text="Gilt für die ausgewählten Verbindungen. „Automatisch“ wählt das Symbol anhand von Name und Host."
+                 Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,2,0,12"/>
+      <WrapPanel x:Name="PnlIcons"/>
+      <Grid Margin="0,14,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Button x:Name="BtnAuto" Content="Automatisch"/>
+        <Button Grid.Column="2" Content="Abbrechen" IsCancel="True"/>
+      </Grid>
+    </StackPanel>
+  </Border>
+</Window>

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RoyalLauncher.Royal
 {
@@ -36,6 +37,8 @@ namespace RoyalLauncher.Royal
         public string DocKey { get; set; }
         public string DocName { get; set; }
 
+        public string DocShort => (DocName ?? "").Split('\\', '/').LastOrDefault() ?? "";
+
         public string GetPassword() => Props.Plain(Props.Get(Source, PwProp));
     }
 
@@ -57,6 +60,16 @@ namespace RoyalLauncher.Royal
         public string SearchAll { get; set; }
         public string DocKey { get; set; }
         public string DocName { get; set; }
+        // ---- Darstellung (Symbol, Favorit) – wird von der Oberfläche gesetzt
+        public string IconKey { get; set; }
+        public string IconGlyph { get; set; }
+        public System.Windows.Media.Brush IconBrush { get; set; }
+        public System.Windows.Media.Brush IconBg { get; set; }
+        public bool IsFav { get; set; }
+        public string StarGlyph => IsFav ? "\uE735" : "\uE734";
+        public double StarOpacity => IsFav ? 1.0 : 0.3;
+        public string DocShort => (DocName ?? "").Split('\\', '/').LastOrDefault() ?? "";
+
         public string ProtoGlyph => Proto == "RDP" ? "" : Proto == "SSH" ? "" : Proto == "Web" ? "" : "";
     }
 
@@ -68,6 +81,10 @@ namespace RoyalLauncher.Royal
         public object Store { get; set; }
         public List<CredEntry> Creds { get; } = new List<CredEntry>();
         public List<ConnEntry> Conns { get; } = new List<ConnEntry>();
+        public byte[] ProtectedBytes { get; set; }   // Server-Dokument, DPAPI-geschützt (gleiches Format wie der Zwischenspeicher)
+        public string DocPwEnc { get; set; } = "";   // Dokument-Passwort, DPAPI (Hex)
+        public string Source { get; set; } = "";
+        public System.DateTime LoadedAt { get; set; } = System.DateTime.Now;
         public int ObjectCount { get; set; }
         public long IndexMs { get; set; }
     }

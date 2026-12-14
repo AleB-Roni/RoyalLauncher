@@ -38,6 +38,7 @@ namespace RoyalLauncher
         {
             InitializeComponent();
             _logins = new LoginService(_settings);
+            _favs = new FavoriteStore(_settings);
             _ext = new Launch.ExternalLauncher(_settings, _clip, t => Toast(t));
             Title = $"RoyalLauncher {Version} (.NET-Vorschau)";
             ThemeManager.Apply(_settings.Theme);
@@ -58,6 +59,7 @@ namespace RoyalLauncher
             SourceInitialized += (s, e) => UpdateTitleBar();
             InitSessions();
             InitConnectPanel();
+            InitHome();
         }
 
         void UpdateTitleBar() => NativeMethods.SetDarkTitleBar(new System.Windows.Interop.WindowInteropHelper(this).Handle, ThemeManager.Effective == "Dark");
@@ -73,6 +75,7 @@ namespace RoyalLauncher
                 SetStatus(_royal.MfaParam != null
                     ? $"Bereit. MFA wird unterstützt (Parameter -{_royal.MfaParam})."
                     : "Bereit. Passwort eingeben und Enter drücken (oder 'Anmelden & Liste laden').");
+                await AskLoadFavoritesOnStart();
                 Log.Write($"RoyalLauncher {Version} (.NET) gestartet – Arbeitsordner verschlüsselt (EFS): {(SecureFiles.GetWorkDir() != null && SecureFiles.Encrypted ? "ja" : "nein")}");
             }
             catch (Exception ex)
@@ -195,19 +198,23 @@ namespace RoyalLauncher
             SetBusy(true, "Lade Dokumentliste vom Royal Server …");
             SetConnection("busy", $"Verbinde mit {login.Server} …");
             var sw = Stopwatch.StartNew();
+            bool ok = false;
             try
             {
                 var docs = await _royal.GetDocumentListAsync(login, _cts.Token);
                 CmbDoc.ItemsSource = docs;
                 CmbDoc.SelectedItem = docs.FirstOrDefault(d => d.Id == _settings.DocumentId) ?? docs.FirstOrDefault();
                 SetConnection("ok", $"Verbunden · {login.Server}");
+                TxtConnSummary.Text = $"{login.User} @ {login.Server}";
                 SetStatus($"{docs.Count} Dokumente verfügbar – Dokument wählen und 'Öffnen' klicken ({sw.Elapsed.TotalSeconds:0.0} s).");
                 Log.Write($"GetDocumentList: {docs.Count} Dokumente, {sw.ElapsedMilliseconds} ms");
                 CmbDoc.Focus();
+                ok = true;
             }
             catch (OperationCanceledException) { SetConnection("idle", "Nicht verbunden"); SetStatus("Abgebrochen."); }
             catch (Exception ex) { SetConnection("error", "Fehler bei der Verbindung"); ShowError(Log.Inner(ex)); }
             finally { SetBusy(false); }
+            if (ok) await AfterServerLogin();
         }
 
         void BtnCancel_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
@@ -215,9 +222,15 @@ namespace RoyalLauncher
         async void BtnOpen_Click(object sender, RoutedEventArgs e)
         {
             if (!(CmbDoc.SelectedItem is ServerDoc d)) { ShowError("Bitte zuerst 'Anmelden & Liste laden' und ein Dokument wählen."); return; }
+            await OpenServerDoc(d, PwdDoc.SecurePassword.Copy());
+        }
+
+        /// <summary>Dokument vom Royal Server laden, öffnen und indizieren (auch für Favoriten und "Aktualisieren").</summary>
+        async Task<bool> OpenServerDoc(ServerDoc d, System.Security.SecureString docPw)
+        {
             ServerLogin login;
-            try { login = ReadLogin(); } catch (Exception ex) { ShowError(ex.Message); return; }
-            if (!await EnsureRoyal()) return;
+            try { login = ReadLogin(); } catch (Exception ex) { ShowError(ex.Message); return false; }
+            if (!await EnsureRoyal()) return false;
             _cts = new CancellationTokenSource();
             SetBusy(true, $"Lade '{d.Name}' vom Royal Server …");
             try
@@ -225,44 +238,58 @@ namespace RoyalLauncher
                 var bytes = await _royal.LoadDocumentAsync(login, d, _cts.Token);
                 Log.Write($"Dokumentinhalt: {bytes.Length} Bytes empfangen");
                 _settings.DocumentId = d.Id; _settings.Save();
+                var key = "srv:" + d.Id;
+                var prot = System.Security.Cryptography.ProtectedData.Protect(bytes, null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+                // Favoriten mit neuem Stand im verschlüsselten Zwischenspeicher ablegen
+                if (_favs.Get(key) != null && _favs.DiskCacheEnabled) WriteCacheFile(key, prot);
                 SetStatus($"Öffne '{d.Name}' ({bytes.Length / 1024} KB) …");
-                var opened = await _royal.OpenBytesAsync(bytes, PwdDoc.SecurePassword.Copy());
+                var opened = await _royal.OpenBytesAsync(bytes, docPw);
                 Array.Clear(bytes, 0, bytes.Length);
-                await ShowDocument(opened.Store, opened.Doc, "srv:" + d.Id, d.Name);
+                await ShowDocument(opened.Store, opened.Doc, key, d.Name, prot, Dpapi.Protect(Dpapi.Plain(docPw)), "Server");
+                return true;
             }
             catch (OperationCanceledException) { SetStatus("Abgebrochen."); }
             catch (Exception ex) { ShowError(Log.Inner(ex)); }
             finally { SetBusy(false); }
+            return false;
         }
 
         async void BtnLocal_Click(object sender, RoutedEventArgs e)
         {
             var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Royal TS-Dokumente (*.rtsz)|*.rtsz|Alle Dateien (*.*)|*.*", Title = "Royal-Dokument öffnen" };
             if (dlg.ShowDialog(this) != true) return;
-            if (!await EnsureRoyal()) return;
-            SetBusy(true, $"Öffne '{dlg.FileName}' …");
+            await OpenFileDoc(dlg.FileName, PwdDoc.SecurePassword.Copy());
+        }
+
+        async Task<bool> OpenFileDoc(string path, System.Security.SecureString docPw)
+        {
+            if (!await EnsureRoyal()) return false;
+            SetBusy(true, $"Öffne '{path}' …");
             try
             {
-                var opened = await _royal.OpenFileAsync(dlg.FileName, PwdDoc.SecurePassword.Copy());
-                await ShowDocument(opened.Store, opened.Doc, "file:" + dlg.FileName, System.IO.Path.GetFileName(dlg.FileName) + " (lokal)");
+                var opened = await _royal.OpenFileAsync(path, docPw);
+                await ShowDocument(opened.Store, opened.Doc, "file:" + path, System.IO.Path.GetFileName(path) + " (lokal)", null, Dpapi.Protect(Dpapi.Plain(docPw)), "Datei");
+                return true;
             }
-            catch (Exception ex) { ShowError(Log.Inner(ex)); }
+            catch (Exception ex) { ShowError(Log.Inner(ex)); return false; }
             finally { SetBusy(false); }
         }
 
-        async Task ShowDocument(object store, object doc, string key, string name)
+        async Task ShowDocument(object store, object doc, string key, string name, byte[] protectedBytes, string docPwEnc, string source)
         {
             SetStatus($"Indiziere '{name}' …");
             var idx = await _royal.Batch(() => new Indexer(_royal).Build(doc, key, name));
             idx.Store = store;
+            idx.ProtectedBytes = protectedBytes;
+            idx.DocPwEnc = docPwEnc ?? "";
+            idx.Source = source;
+            Decorate(idx);
             // Geöffnete Dokumente bleiben offen (Sitzungen und Seitenpanels greifen darauf zu); gleiches Dokument wird ersetzt
             if (_docs.TryGetValue(key, out var old) && old.Doc != doc) _ = Task.Run(() => _royal.CloseDocument(old.Doc));
             _docs[key] = idx;
-            _doc = idx;
-            TxtDocTitle.Text = name;
-            TxtEmpty.Visibility = Visibility.Collapsed;
-            ApplyFilter();
-            SetStatus($"'{name}': {idx.Conns.Count} Verbindungen, {idx.Creds.Count} Credentials ({idx.ObjectCount} Objekte, Index {idx.IndexMs} ms).");
+            SwitchToDoc(key, false);
+            SetStatus($"'{name}': {idx.Conns.Count} Verbindungen, {idx.Creds.Count} Credentials ({idx.ObjectCount} Objekte, Index {idx.IndexMs} ms, Quelle: {source}).");
+            SetConnExpanded(false);
             TxtSearch.Focus();
         }
 
@@ -282,20 +309,28 @@ namespace RoyalLauncher
 
         void ApplyFilter()
         {
-            if (_doc == null) return;
+            bool all = ChkAllDocs.IsChecked == true && _docs.Count > 1;
+            ColConnDoc.Visibility = ColCredDoc.Visibility = all ? Visibility.Visible : Visibility.Collapsed;
+            var docs = all ? _docs.Values.ToList() : _doc != null ? new List<DocIndex> { _doc } : new List<DocIndex>();
+            if (docs.Count == 0) return;
             var terms = TxtSearch.Text.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            var cmp = StringComparer.CurrentCultureIgnoreCase;
             if (_connTab)
             {
-                var list = _doc.Conns.Where(c => Match(c.SearchAll, terms)).OrderBy(c => c.Path, StringComparer.CurrentCultureIgnoreCase).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+                bool favOnly = ChkFavOnly.IsChecked == true;
+                var list = docs.SelectMany(d => d.Conns).Where(c => (!favOnly || c.IsFav) && Match(c.SearchAll, terms))
+                    .OrderByDescending(c => c.IsFav).ThenBy(c => all ? c.DocShort : "", cmp).ThenBy(c => c.Path, cmp).ThenBy(c => c.Name, cmp).ToList();
                 GridConn.ItemsSource = list;
-                TxtCount.Text = $"{list.Count} von {_doc.Conns.Count}";
+                TxtCount.Text = $"{list.Count} von {docs.Sum(d => d.Conns.Count)}";
                 if (list.Count > 0 && GridConn.SelectedIndex < 0) GridConn.SelectedIndex = 0;
+                if (TilesMode) UpdateTiles(list, terms.Length > 0 || favOnly, all);
             }
             else
             {
-                var list = _doc.Creds.Where(c => Match(c.SearchAll, terms)).OrderBy(c => c.Path, StringComparer.CurrentCultureIgnoreCase).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+                var list = docs.SelectMany(d => d.Creds).Where(c => Match(c.SearchAll, terms))
+                    .OrderBy(c => all ? c.DocShort : "", cmp).ThenBy(c => c.Path, cmp).ThenBy(c => c.Name, cmp).ToList();
                 GridCred.ItemsSource = list;
-                TxtCount.Text = $"{list.Count} von {_doc.Creds.Count}";
+                TxtCount.Text = $"{list.Count} von {docs.Sum(d => d.Creds.Count)}";
                 if (list.Count > 0 && GridCred.SelectedIndex < 0) GridCred.SelectedIndex = 0;
             }
             UpdateDetail();
@@ -306,8 +341,8 @@ namespace RoyalLauncher
             _connTab = conn;
             TabConn.Style = (Style)FindResource(conn ? "TabOn" : "TabOff");
             TabCred.Style = (Style)FindResource(conn ? "TabOff" : "TabOn");
-            GridConn.Visibility = conn ? Visibility.Visible : Visibility.Collapsed;
             GridCred.Visibility = conn ? Visibility.Collapsed : Visibility.Visible;
+            UpdateLayoutMode();
             _settings.LastTab = conn ? "Conn" : "Cred";
             ApplyFilter();
             UpdateDetail();
@@ -323,12 +358,12 @@ namespace RoyalLauncher
             if (_connTab && SelConn != null) ConnectSelected(false); else CopyPassword();
         }
 
-        ConnEntry SelConn => _connTab ? GridConn.SelectedItem as ConnEntry : null;
-        CredEntry SelCred => _connTab ? (GridConn.SelectedItem as ConnEntry)?.Cred : GridCred.SelectedItem as CredEntry;
+        ConnEntry SelConn => !_connTab ? null : TilesMode ? (LstTiles.SelectedItem as TileItem)?.Conn : GridConn.SelectedItem as ConnEntry;
+        CredEntry SelCred => _connTab ? SelConn?.Cred : GridCred.SelectedItem as CredEntry;
 
         void UpdateDetail()
         {
-            object sel = _connTab ? GridConn.SelectedItem : GridCred.SelectedItem;
+            object sel = _connTab ? (object)SelConn : GridCred.SelectedItem;
             if (sel == null) { PnlDetail.Visibility = Visibility.Collapsed; TxtDetailEmpty.Visibility = Visibility.Visible; return; }
             PnlDetail.Visibility = Visibility.Visible; TxtDetailEmpty.Visibility = Visibility.Collapsed;
             if (sel is ConnEntry c)
