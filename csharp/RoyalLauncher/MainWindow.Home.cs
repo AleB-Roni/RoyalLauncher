@@ -55,6 +55,7 @@ namespace RoyalLauncher
             BtnViewList.Click += (s, e) => SetLayout("List");
             BtnViewTiles.Click += (s, e) => SetLayout("Tiles");
             BtnSettings.Click += (s, e) => OpenSettings();
+            BtnWartung.Click += (s, e) => OpenWartung();
             BtnZoomIn.Click += (s, e) => StepZoom(1);
             BtnZoomOut.Click += (s, e) => StepZoom(-1);
             TxtZoom.MouseLeftButtonUp += (s, e) => SetZoom(1.0);

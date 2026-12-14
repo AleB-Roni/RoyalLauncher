@@ -141,6 +141,7 @@ namespace RoyalLauncher
             _ext.Cleanup(true);
             _clip.ClearIfOurs();
             SaveServerFields();
+            try { _wartung?.Close(); } catch { }
             foreach (var d in _docs.Values) _royal.CloseDocument(d.Doc);
             _royal.Dispose();
         }
@@ -330,6 +331,7 @@ namespace RoyalLauncher
             SwitchToDoc(key, false);
             SetStatus($"'{name}': {idx.Conns.Count} Verbindungen, {idx.Creds.Count} Credentials ({idx.ObjectCount} Objekte, Index {idx.IndexMs} ms, Quelle: {source}).");
             SetConnExpanded(false);
+            NotifyWartungDocs();
             TxtSearch.Focus();
         }
 
@@ -499,8 +501,6 @@ namespace RoyalLauncher
 
         void BtnTheme_Click(object sender, RoutedEventArgs e) => ToggleTheme();
 
-        void OpenWartung() => Toast("Das Wartungsfenster kommt in der .NET-Version mit Phase 4 – bis dahin die PowerShell-Version nutzen");
-
         void ToggleTheme()
         {
             var next = ThemeManager.Effective == "Dark" ? "Light" : "Dark";
@@ -558,15 +558,15 @@ namespace RoyalLauncher
             StartConnection(c, choose ? null : SelectedLogin(c), choose);
         }
 
-        void StartConnection(ConnEntry c, Login login, bool choose)
+        bool StartConnection(ConnEntry c, Login login, bool choose, Window owner = null)
         {
-            if (c.Proto != "RDP" && c.Proto != "SSH" && c.Proto != "Web") { SetStatus($"Verbindungstyp '{c.Typ}' kann nicht direkt gestartet werden."); return; }
-            if (string.IsNullOrEmpty(c.Host)) { SetStatus($"Für '{c.Name}' ist kein Host hinterlegt."); return; }
+            if (c.Proto != "RDP" && c.Proto != "SSH" && c.Proto != "Web") { SetStatus($"Verbindungstyp '{c.Typ}' kann nicht direkt gestartet werden."); return false; }
+            if (string.IsNullOrEmpty(c.Host)) { SetStatus($"Für '{c.Name}' ist kein Host hinterlegt."); return false; }
             if (choose || login == null || _settings.AskLoginOnConnect)
             {
                 var creds = _docs.TryGetValue(c.DocKey ?? "", out var d) ? d.Creds : _doc?.Creds;
-                var dlg = new LoginChooser(c, creds, _logins.GetMainAdmin(c.DocKey), _settings.GetString("DefaultLogin", "Main") == "Assigned" ? "Assigned" : "Main") { Owner = this };
-                if (dlg.ShowDialog() != true) { SetStatus("Verbinden abgebrochen."); return; }
+                var dlg = new LoginChooser(c, creds, _logins.GetMainAdmin(c.DocKey), _settings.GetString("DefaultLogin", "Main") == "Assigned" ? "Assigned" : "Main") { Owner = owner ?? this };
+                if (dlg.ShowDialog() != true) { SetStatus("Verbinden abgebrochen."); return false; }
                 login = dlg.Result;
             }
             try
@@ -576,7 +576,7 @@ namespace RoyalLauncher
                     case "RDP":
                         if (_settings.RdpEmbedded)
                         {
-                            try { OpenRdpSession(c, login); return; }
+                            try { OpenRdpSession(c, login); return true; }
                             catch (Exception ex)
                             {
                                 Log.Write("RDP im Launcher nicht möglich – mstsc wird verwendet: " + Log.Inner(ex));
@@ -589,7 +589,8 @@ namespace RoyalLauncher
                     case "Web": _ext.StartWeb(c, login); break;
                 }
             }
-            catch (Exception ex) { ShowError($"Verbindung '{c.Name}' konnte nicht gestartet werden:\n\n{Log.Inner(ex)}"); }
+            catch (Exception ex) { ShowError($"Verbindung '{c.Name}' konnte nicht gestartet werden:\n\n{Log.Inner(ex)}"); return false; }
+            return true;
         }
 
         void EditMainAdmin()

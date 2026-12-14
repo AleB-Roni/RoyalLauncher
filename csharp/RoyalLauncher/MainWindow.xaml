@@ -89,6 +89,9 @@
             <Button x:Name="BtnTheme" Style="{StaticResource Ghost}" ToolTip="Hell / Dunkel umschalten (Strg+Umschalt+D)" Click="BtnTheme_Click">
               <TextBlock x:Name="TxtThemeGlyph" Text="&#xE708;" Style="{StaticResource Icon}"/>
             </Button>
+            <Button x:Name="BtnWartung" Style="{StaticResource Ghost}" ToolTip="Wartung (Strg+M)">
+              <TextBlock Text="&#xE90F;" Style="{StaticResource Icon}"/>
+            </Button>
             <Button x:Name="BtnSettings" Style="{StaticResource Ghost}" ToolTip="Einstellungen (Strg+,)">
               <TextBlock Text="&#xE713;" Style="{StaticResource Icon}"/>
             </Button>

@@ -25,11 +25,15 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Microsoft.PowerShell.5.1.ReferenceAssemblies" Version="1.0.0" PrivateAssets="all" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <!-- Wartungsfenster: eingebetteter Edge (WebView2) – gleiche Version wie die PowerShell-Version -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4078.44" />
     <Reference Include="System.Security" />
   </ItemGroup>
 
   <ItemGroup>
     <Resource Include="..\..\assets\RoyalLauncher.ico" Link="RoyalLauncher.ico" />
+    <!-- Wartungstool (HTML) neben die EXE legen -->
+    <None Include="..\..\src\wartung\**\*" Link="wartung\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
