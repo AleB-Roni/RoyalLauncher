@@ -27,8 +27,26 @@ namespace RoyalLauncher.Wartung
             return null;
         }
 
+        static bool _loaderSet;
+
+        /// <summary>WebView2Loader.dll passend zur Prozessarchitektur wählen (sonst 0x8007000B "falsches Format").</summary>
+        static void SetLoaderPath()
+        {
+            if (_loaderSet) return;
+            _loaderSet = true;
+            var arch = !Environment.Is64BitProcess ? "win-x86" : "win-x64";
+            try { if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64) arch = "win-arm64"; } catch { }
+            var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes", arch, "native");
+            if (File.Exists(Path.Combine(dir, "WebView2Loader.dll")))
+            {
+                try { CoreWebView2Environment.SetLoaderDllFolderPath(dir); Log.Write("WebView2-Loader: " + arch); }
+                catch (Exception ex) { Log.Write("WebView2-Loader nicht gesetzt: " + ex.Message); }
+            }
+        }
+
         public WartungWindow(string dir, Action<WartungWindow, string> onMessage)
         {
+            SetLoaderPath();
             _onMessage = onMessage;
             Title = $"RoyalLauncher {MainWindow.Version} – Wartung";
             var wa = SystemParameters.WorkArea;

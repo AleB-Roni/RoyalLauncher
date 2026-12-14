@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.0.1
+- Wartungsfenster startet wieder (Fehler 0x8007000B): die App läuft jetzt als 64-Bit-Prozess und wählt den WebView2-Loader passend zur Architektur
+- Kachelansicht: Namen im Dunkelmodus gut lesbar
+
 ## 3.0.0
 - **RoyalLauncher ist jetzt eine native .NET-Anwendung** (WPF, .NET Framework 4.8) – deutlich schneller, weiterhin portabel ohne Installation
 - Alle Funktionen der PowerShell-Version 2.1: Royal Server mit MFA, Kundenliste mit verschlüsseltem Zwischenspeicher, Suche über alle Kunden, RDP-Tabs mit Seitenpanels, Sitzungsmenü, Eintippen, mstsc/SSH/Web, Hauptadmin und Kontoauswahl, Symbole, Favoriten, Kacheln, eigene Gruppen per Drag & Drop, Einstellungen mit frei belegbaren Tastenkürzeln, Zoom, Wartungsfenster

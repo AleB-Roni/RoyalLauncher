@@ -366,6 +366,7 @@
             <DockPanel x:Name="PnlTiles" Visibility="Collapsed">
               <StackPanel DockPanel.Dock="Top" x:Name="PnlCrumbs" Orientation="Horizontal" Margin="8,2,8,6"/>
               <ListBox x:Name="LstTiles" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       Foreground="{DynamicResource Text}"
                        SelectionMode="Extended" HorizontalContentAlignment="Stretch">
                 <ListBox.ItemsPanel>
                   <ItemsPanelTemplate>
@@ -410,7 +411,7 @@
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Border>
                       <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Text}"/>
                         <TextBlock Text="{Binding Sub}" FontSize="11.5" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
                       </StackPanel>
                       <TextBlock Grid.Column="2" Text="&#xE735;" FontFamily="{StaticResource IconFont}" Foreground="#F59E0B" FontSize="11"
