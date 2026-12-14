@@ -6,6 +6,11 @@ on:
     tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versionsnummer für einen manuellen Build (z. B. 2.0.0)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -23,6 +28,8 @@ jobs:
         run: |
           if ("${{ github.ref_type }}" -eq 'tag') {
             $v = "${{ github.ref_name }}".TrimStart('v','V')
+          } elseif ("${{ github.event.inputs.version }}") {
+            $v = "${{ github.event.inputs.version }}".TrimStart('v','V')
           } else {
             $v = "0.0.${{ github.run_number }}"
           }
@@ -46,7 +53,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: RoyalLauncher-${{ steps.ver.outputs.version }}
+          name: RoyalLauncher-${{ steps.ver.outputs.version }}-portable
           path: dist/
           retention-days: 7
 
