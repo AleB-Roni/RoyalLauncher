@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using RoyalLauncher.Core;
+using RoyalLauncher.Dialogs;
 using RoyalLauncher.Royal;
 
 namespace RoyalLauncher
@@ -26,6 +27,9 @@ namespace RoyalLauncher
         Task _royalInit;
         CancellationTokenSource _cts;
         DocIndex _doc;
+        readonly Dictionary<string, DocIndex> _docs = new Dictionary<string, DocIndex>();
+        readonly LoginService _logins;
+        readonly Launch.ExternalLauncher _ext;
         bool _connTab = true;
 
         public static string Version => Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
@@ -33,6 +37,8 @@ namespace RoyalLauncher
         public MainWindow()
         {
             InitializeComponent();
+            _logins = new LoginService(_settings);
+            _ext = new Launch.ExternalLauncher(_settings, _clip, t => Toast(t));
             Title = $"RoyalLauncher {Version} (.NET-Vorschau)";
             ThemeManager.Apply(_settings.Theme);
             UpdateThemeGlyph();
@@ -49,7 +55,12 @@ namespace RoyalLauncher
             PreviewKeyDown += OnPreviewKeyDown;
             Loaded += OnLoaded;
             Closing += OnClosing;
+            SourceInitialized += (s, e) => UpdateTitleBar();
+            InitSessions();
+            InitConnectPanel();
         }
+
+        void UpdateTitleBar() => NativeMethods.SetDarkTitleBar(new System.Windows.Interop.WindowInteropHelper(this).Handle, ThemeManager.Effective == "Dark");
 
         async void OnLoaded(object sender, RoutedEventArgs e)
         {
@@ -75,10 +86,19 @@ namespace RoyalLauncher
 
         void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (_sessions.Count > 0)
+            {
+                var txt = _sessions.Count == 1 ? "Es läuft noch 1 Sitzung" : $"Es laufen noch {_sessions.Count} Sitzungen";
+                if (MessageBox.Show(this, txt + ". Beim Beenden wird getrennt – auf dem Server bleibt die Anmeldung bestehen.\n\nRoyalLauncher beenden?",
+                        "RoyalLauncher", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { e.Cancel = true; return; }
+                HideFlyouts(true);
+                CloseAllSessions();
+            }
             _cts?.Cancel();
+            _ext.Cleanup(true);
             _clip.ClearIfOurs();
             SaveServerFields();
-            if (_doc != null) _royal.CloseDocument(_doc.Doc);
+            foreach (var d in _docs.Values) _royal.CloseDocument(d.Doc);
             _royal.Dispose();
         }
 
@@ -87,6 +107,8 @@ namespace RoyalLauncher
 
         void Toast(string text)
         {
+            // Während einer Sitzung liegt die Startseite verdeckt – Rückmeldung dann in der Sitzungsleiste
+            if (_active != null) { SessionToast(text); return; }
             TxtToast.Text = text;
             Fade(BrdToast, 1, 180);
             _toastTimer.Stop(); _toastTimer.Start();
@@ -233,9 +255,10 @@ namespace RoyalLauncher
             SetStatus($"Indiziere '{name}' …");
             var idx = await _royal.Batch(() => new Indexer(_royal).Build(doc, key, name));
             idx.Store = store;
-            var old = _doc;
+            // Geöffnete Dokumente bleiben offen (Sitzungen und Seitenpanels greifen darauf zu); gleiches Dokument wird ersetzt
+            if (_docs.TryGetValue(key, out var old) && old.Doc != doc) _ = Task.Run(() => _royal.CloseDocument(old.Doc));
+            _docs[key] = idx;
             _doc = idx;
-            if (old != null && old.Doc != doc) _ = Task.Run(() => _royal.CloseDocument(old.Doc));
             TxtDocTitle.Text = name;
             TxtEmpty.Visibility = Visibility.Collapsed;
             ApplyFilter();
@@ -296,7 +319,8 @@ namespace RoyalLauncher
 
         void Grid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (e.ChangedButton == MouseButton.Left) CopyPassword();
+            if (e.ChangedButton != MouseButton.Left) return;
+            if (_connTab && SelConn != null) ConnectSelected(false); else CopyPassword();
         }
 
         ConnEntry SelConn => _connTab ? GridConn.SelectedItem as ConnEntry : null;
@@ -309,6 +333,11 @@ namespace RoyalLauncher
             PnlDetail.Visibility = Visibility.Visible; TxtDetailEmpty.Visibility = Visibility.Collapsed;
             if (sel is ConnEntry c)
             {
+                PnlConnect.Visibility = Visibility.Visible;
+                PnlRdpOpts.Visibility = c.Proto == "RDP" ? Visibility.Visible : Visibility.Collapsed;
+                BtnConnect.IsEnabled = BtnConnectAs.IsEnabled = (c.Proto == "RDP" || c.Proto == "SSH" || c.Proto == "Web") && !string.IsNullOrEmpty(c.Host);
+                TxtConnectLabel.Text = c.Proto == "Web" ? "Öffnen" : "Verbinden";
+                UpdateLoginCombo(c);
                 TxtDetailIcon.Text = c.ProtoGlyph;
                 TxtDetailName.Text = c.Name;
                 TxtDetailPath.Text = $"{c.Typ} · {c.Path}";
@@ -323,6 +352,7 @@ namespace RoyalLauncher
             }
             else if (sel is CredEntry r)
             {
+                PnlConnect.Visibility = Visibility.Collapsed;
                 TxtDetailIcon.Text = "";
                 TxtDetailName.Text = r.Name;
                 TxtDetailPath.Text = r.Path;
@@ -398,13 +428,117 @@ namespace RoyalLauncher
             ThemeManager.Apply(next);
             _settings.Theme = next; _settings.Save();
             UpdateThemeGlyph();
+            UpdateTitleBar();
+        }
+
+        // ---------------------------------------------------------------- Verbinden
+        void InitConnectPanel()
+        {
+            ChkRdpEmbed.IsChecked = _settings.RdpEmbedded;
+            ChkRdpFull.IsChecked = _settings.RdpFullscreen;
+            void UpdateOpts() => ChkRdpFull.IsEnabled = ChkRdpEmbed.IsChecked != true;
+            UpdateOpts();
+            ChkRdpEmbed.Click += (s, e) => { _settings.RdpEmbedded = ChkRdpEmbed.IsChecked == true; _settings.Save(); UpdateOpts(); };
+            ChkRdpFull.Click += (s, e) => { _settings.RdpFullscreen = ChkRdpFull.IsChecked == true; _settings.Save(); };
+            BtnConnect.Click += (s, e) => ConnectSelected(false);
+            BtnConnectAs.Click += (s, e) => ConnectSelected(true);
+            BtnMainAdmin.Click += (s, e) => EditMainAdmin();
+        }
+
+        void UpdateLoginCombo(ConnEntry c)
+        {
+            var ma = _logins.GetMainAdmin(c.DocKey);
+            var items = new List<ComboBoxItem>();
+            if (ma != null) items.Add(new ComboBoxItem { Content = $"Hauptadmin ({ma.Value.User})", Tag = "Main" });
+            if (c.Cred != null) items.Add(new ComboBoxItem { Content = $"Zugeordnet: {c.CredName} ({c.Username})", Tag = "Assigned" });
+            items.Add(new ComboBoxItem { Content = "Ohne gespeicherte Anmeldung", Tag = "None" });
+            CmbLoginAs.ItemsSource = items;
+            var def = _logins.Default(c).Kind;
+            CmbLoginAs.SelectedItem = items.FirstOrDefault(i => (string)i.Tag == def) ?? items[0];
+        }
+
+        Login SelectedLogin(ConnEntry c)
+        {
+            switch ((CmbLoginAs.SelectedItem as ComboBoxItem)?.Tag as string)
+            {
+                case "Main":
+                    var ma = _logins.GetMainAdmin(c.DocKey);
+                    if (ma != null) return new Login { Kind = "Main", User = ma.Value.User, Password = ma.Value.Password, Label = "Hauptadmin" };
+                    break;
+                case "Assigned":
+                    if (c.Cred != null) return Login.FromEntry(c.Cred, "Assigned");
+                    break;
+            }
+            return Login.None();
+        }
+
+        void ConnectSelected(bool choose)
+        {
+            var c = SelConn;
+            if (c == null) { SetStatus("Keine Verbindung ausgewählt."); return; }
+            StartConnection(c, choose ? null : SelectedLogin(c), choose);
+        }
+
+        void StartConnection(ConnEntry c, Login login, bool choose)
+        {
+            if (c.Proto != "RDP" && c.Proto != "SSH" && c.Proto != "Web") { SetStatus($"Verbindungstyp '{c.Typ}' kann nicht direkt gestartet werden."); return; }
+            if (string.IsNullOrEmpty(c.Host)) { SetStatus($"Für '{c.Name}' ist kein Host hinterlegt."); return; }
+            if (choose || login == null || _settings.AskLoginOnConnect)
+            {
+                var creds = _docs.TryGetValue(c.DocKey ?? "", out var d) ? d.Creds : _doc?.Creds;
+                var dlg = new LoginChooser(c, creds, _logins.GetMainAdmin(c.DocKey), _settings.GetString("DefaultLogin", "Main") == "Assigned" ? "Assigned" : "Main") { Owner = this };
+                if (dlg.ShowDialog() != true) { SetStatus("Verbinden abgebrochen."); return; }
+                login = dlg.Result;
+            }
+            try
+            {
+                switch (c.Proto)
+                {
+                    case "RDP":
+                        if (_settings.RdpEmbedded)
+                        {
+                            try { OpenRdpSession(c, login); return; }
+                            catch (Exception ex)
+                            {
+                                Log.Write("RDP im Launcher nicht möglich – mstsc wird verwendet: " + Log.Inner(ex));
+                                Toast("RDP im Launcher nicht möglich – öffne Remotedesktop-Fenster");
+                            }
+                        }
+                        _ext.StartRdp(c, login, ChkRdpAdmin.IsChecked == true);
+                        break;
+                    case "SSH": _ext.StartSsh(c, login); break;
+                    case "Web": _ext.StartWeb(c, login); break;
+                }
+            }
+            catch (Exception ex) { ShowError($"Verbindung '{c.Name}' konnte nicht gestartet werden:\n\n{Log.Inner(ex)}"); }
+        }
+
+        void EditMainAdmin()
+        {
+            var c = SelConn;
+            var key = c?.DocKey ?? _doc?.Key;
+            if (key == null) { Toast("Zuerst ein Dokument öffnen"); return; }
+            var docName = _docs.TryGetValue(key, out var d) ? d.Name : key;
+            var ma = _logins.GetMainAdmin(key);
+            var dlg = new TextPrompt("Hauptadmin festlegen", "Gilt für Dokument: " + docName, ma?.User,
+                (ma != null ? "Passwort leer lassen, um das gespeicherte beizubehalten. " : "") +
+                "Wird verschlüsselt gespeichert (Windows DPAPI) – nur dein Windows-Benutzer auf diesem PC kann es entschlüsseln.",
+                "Speichern", ma != null, ma != null) { Owner = this, Title = "RoyalLauncher – Hauptadmin" };
+            dlg.TxtIcon.Text = "";
+            if (dlg.ShowDialog() != true) return;
+            if (dlg.Removed) { _logins.RemoveMainAdmin(key); Toast("Hauptadmin entfernt"); }
+            else { _logins.SetMainAdmin(key, docName, dlg.User, dlg.Password, dlg.PasswordEmpty); Toast("Hauptadmin gespeichert: " + dlg.User); }
+            if (c != null) UpdateLoginCombo(c);
         }
 
         void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
             var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
             var ctrlShift = Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift);
-            if (ctrl && e.Key == Key.F) { TxtSearch.Focus(); TxtSearch.SelectAll(); e.Handled = true; }
+            if (_active != null && SessArea.Visibility == Visibility.Visible) return;   // Tastenkürzel gehören dann der Sitzung
+            if (ctrl && e.Key == Key.Return) { ConnectSelected(false); e.Handled = true; }
+            else if (ctrlShift && e.Key == Key.Return) { ConnectSelected(true); e.Handled = true; }
+            else if (ctrl && e.Key == Key.F) { TxtSearch.Focus(); TxtSearch.SelectAll(); e.Handled = true; }
             else if (ctrl && e.Key == Key.B) { CopyUser(); e.Handled = true; }
             else if (ctrl && e.Key == Key.P) { CopyPassword(); e.Handled = true; }
             else if (ctrl && e.Key == Key.H) { CopyHost(); e.Handled = true; }

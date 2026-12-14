@@ -6,7 +6,40 @@
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
         Icon="RoyalLauncher.ico">
-  <Grid>
+  <Grid x:Name="ShellGrid">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <!-- Sitzungs-Tabs (nur sichtbar, solange mindestens eine Sitzung läuft) -->
+    <Border x:Name="SessBar" Visibility="Collapsed" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}"
+            BorderThickness="0,0,0,1" Padding="8,6,8,6">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Border x:Name="TabHome" CornerRadius="8" Padding="12,6" Margin="0,0,8,0" Cursor="Hand" Background="Transparent"
+                ToolTip="Startseite: suchen, kopieren, verbinden">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="TxtTabHomeIc" Text="&#xE80F;" Style="{StaticResource Icon}" Margin="0,0,8,0"/>
+            <TextBlock x:Name="TxtTabHome" Text="Start" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Border>
+        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="PnlSessTabs" Orientation="Horizontal">
+            <Button x:Name="BtnSessNew" Style="{StaticResource Ghost}" Padding="9,6" ToolTip="Weitere Verbindung öffnen">
+              <TextBlock Text="&#xE710;" Style="{StaticResource Icon}" FontSize="12"/>
+            </Button>
+          </StackPanel>
+        </ScrollViewer>
+        <TextBlock Grid.Column="2" x:Name="TxtSessCount" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="10,0,4,0"/>
+      </Grid>
+    </Border>
+
+  <Grid x:Name="RootGrid" Grid.Row="1">
     <DockPanel Margin="16,12,16,10">
 
       <!-- Kopfzeile -->
@@ -222,6 +255,40 @@
               </StackPanel>
               <TextBlock x:Name="TxtDetailPath" Foreground="{DynamicResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,0,14"/>
 
+              <StackPanel x:Name="PnlConnect" Margin="0,0,0,12">
+                <TextBlock Text="Anmelden als" Style="{StaticResource Label}"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <ComboBox x:Name="CmbLoginAs"/>
+                  <Button Grid.Column="1" x:Name="BtnMainAdmin" Style="{StaticResource Ghost}" Margin="4,0,0,0" ToolTip="Hauptadmin für dieses Dokument festlegen">
+                    <TextBlock Text="&#xE7EF;" Style="{StaticResource Icon}"/>
+                  </Button>
+                </Grid>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="BtnConnect" Style="{StaticResource Primary}" Padding="14,10" ToolTip="Verbinden (Strg+Enter, Doppelklick)">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="&#xE768;" Style="{StaticResource Icon}" Margin="0,0,10,0"/>
+                      <TextBlock x:Name="TxtConnectLabel" Text="Verbinden" FontSize="14"/>
+                    </StackPanel>
+                  </Button>
+                  <Button Grid.Column="1" x:Name="BtnConnectAs" Margin="8,0,0,0" Padding="10,10" ToolTip="Verbinden als … – Konto wählen (Strg+Umschalt+Enter)">
+                    <TextBlock Text="&#xE77B;" Style="{StaticResource Icon}"/>
+                  </Button>
+                </Grid>
+                <StackPanel x:Name="PnlRdpOpts" Margin="2,2,0,0">
+                  <CheckBox x:Name="ChkRdpEmbed" Content="Im Launcher öffnen (Tabs)" Margin="0,0,0,6"/>
+                  <CheckBox x:Name="ChkRdpFull" Content="Vollbild (Remotedesktop-Fenster)" Margin="0,0,0,6"/>
+                  <CheckBox x:Name="ChkRdpAdmin" Content="Admin-Sitzung (/admin)" Margin="0"/>
+                </StackPanel>
+              </StackPanel>
+
               <StackPanel x:Name="PnlHost">
                 <TextBlock Text="Host" Style="{StaticResource Label}"/>
                 <Grid Margin="0,0,0,10">
@@ -310,5 +377,81 @@
         <TextBlock x:Name="TxtToast" Foreground="{DynamicResource ToastText}"/>
       </StackPanel>
     </Border>
+  </Grid>
+
+    <!-- Laufende Sitzung: Werkzeugleiste, eingebettetes RDP, Ränder zum Aufklappen der Seitenpanels -->
+    <Grid x:Name="SessArea" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource Bg}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="8,4">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <Button x:Name="BtnSessConns" Style="{StaticResource Ghost}" ToolTip="Alle Verbindungen des Kunden (Maus an den linken Rand)">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE700;" Style="{StaticResource Icon}" Margin="0,0,8,0"/>
+              <TextBlock Text="Verbindungen" FontWeight="SemiBold"/>
+            </StackPanel>
+          </Button>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,12,0">
+            <Ellipse x:Name="DotSess" Width="8" Height="8" Fill="#9CA3AF" Margin="0,0,9,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="TxtSessTitle" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
+            <TextBlock x:Name="TxtSessSub" Foreground="{DynamicResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12"
+                       TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+          <Border Grid.Column="2" x:Name="BrdSessToast" Background="{DynamicResource ToastBg}" CornerRadius="8" Padding="12,5" Margin="0,0,10,0"
+                  Opacity="0" IsHitTestVisible="False" VerticalAlignment="Center">
+            <Border.RenderTransform><TranslateTransform x:Name="SessToastShift"/></Border.RenderTransform>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="12" Foreground="#4ADE80" Margin="0,0,8,0"/>
+              <TextBlock x:Name="TxtSessToast" Foreground="{DynamicResource ToastText}" FontSize="12"/>
+            </StackPanel>
+          </Border>
+          <StackPanel Grid.Column="3" Orientation="Horizontal">
+            <Button x:Name="BtnSessReconnect" Style="{StaticResource Ghost}" ToolTip="Neu verbinden">
+              <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}"/>
+            </Button>
+            <Button x:Name="BtnSessFit" Style="{StaticResource Ghost}" ToolTip="Auflösung an die Fenstergröße anpassen (falls nötig: neu verbinden)">
+              <TextBlock Text="&#xE9A6;" Style="{StaticResource Icon}"/>
+            </Button>
+            <Button x:Name="BtnSessFull" Style="{StaticResource Ghost}" ToolTip="Vollbild (zurück mit der Verbindungsleiste oder Strg+Alt+Pause)">
+              <TextBlock Text="&#xE740;" Style="{StaticResource Icon}"/>
+            </Button>
+            <Button x:Name="BtnSessType" Style="{StaticResource Ghost}" ToolTip="Zwischenablage eintippen – Text wird als Tastatureingabe gesendet (z. B. für Anmeldemasken)">
+              <TextBlock Text="&#xE765;" Style="{StaticResource Icon}"/>
+            </Button>
+            <Button x:Name="BtnSessMore" Style="{StaticResource Ghost}" ToolTip="Weitere Aktionen (auch Rechtsklick auf den Tab)">
+              <TextBlock Text="&#xE712;" Style="{StaticResource Icon}"/>
+            </Button>
+            <Button x:Name="BtnSessClose" Style="{StaticResource Ghost}" ToolTip="Sitzung trennen und Tab schließen">
+              <TextBlock Text="&#xE711;" Style="{StaticResource Icon}"/>
+            </Button>
+            <Border Width="1" Background="{DynamicResource Line}" Margin="6,6"/>
+            <Button x:Name="BtnSessPw" Style="{StaticResource Ghost}" ToolTip="Passwörter suchen (Maus an den rechten Rand)">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE8D7;" Style="{StaticResource Icon}" Foreground="{DynamicResource KeyIcon}" Margin="0,0,8,0"/>
+                <TextBlock Text="Passwörter" FontWeight="SemiBold"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Grid Grid.Row="1">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="7"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="7"/>
+        </Grid.ColumnDefinitions>
+        <Border x:Name="EdgeL" Background="{DynamicResource Line}" Cursor="Hand" ToolTip="Verbindungen"/>
+        <Grid Grid.Column="1" x:Name="SessHosts" Background="#0B0D12" ClipToBounds="True"/>
+        <Border Grid.Column="2" x:Name="EdgeR" Background="{DynamicResource Line}" Cursor="Hand" ToolTip="Passwörter"/>
+      </Grid>
+    </Grid>
   </Grid>
 </Window>

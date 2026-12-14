@@ -77,5 +77,17 @@ namespace RoyalLauncher.Core
         public string LastTab { get => GetString("LastTab", "Conn"); set => Set("LastTab", value); }
         public int ClipboardClearSeconds => Math.Max(5, GetInt("ClipboardClearSeconds", 20));
         public int ServerTimeoutSeconds => Math.Max(10, GetInt("ServerTimeoutSeconds", 60));
+
+        // ---- Verbinden (gleiche Schlüssel wie die PowerShell-Version)
+        public bool RdpEmbedded { get => GetBool("RdpEmbedded", true); set => Set("RdpEmbedded", value); }
+        public bool RdpAutoLogin => GetBool("RdpAutoLogin", true);
+        public bool RdpFullscreen { get => GetBool("RdpFullscreen", true); set => Set("RdpFullscreen", value); }
+        public bool RdpMultimon { get => GetBool("RdpMultimon", false); set => Set("RdpMultimon", value); }
+        public int RdpCredSeconds => Math.Max(10, GetInt("RdpCredSeconds", 45));
+        public bool AskLoginOnConnect => GetBool("AskLoginOnConnect", false);
+        public string SshClient => GetString("SshClient", "Auto");
+        public bool WebCopyPassword => GetBool("WebCopyPassword", true);
+        public bool CredLinkCopyPassword => GetBool("CredLinkCopyPassword", true);
+        public int TypeDelayMs { get { var v = GetInt("TypeDelayMs", 15); return v < 1 || v > 500 ? 15 : v; } }
     }
 }

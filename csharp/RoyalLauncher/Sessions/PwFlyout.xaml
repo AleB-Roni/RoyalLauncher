@@ -1,0 +1,53 @@
+<local:FlyoutWindow x:Class="RoyalLauncher.Sessions.PwFlyout"
+                    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:RoyalLauncher.Sessions"
+                    Title="Passwörter">
+  <Grid>
+    <Border x:Name="FlyCard" Width="380" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0">
+      <Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="0" Opacity="0.4" Color="#000000"/></Border.Effect>
+      <Border.RenderTransform><TranslateTransform x:Name="FlyShift"/></Border.RenderTransform>
+      <DockPanel Margin="14,12,14,10">
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="&#xE8D7;" Style="{DynamicResource Icon}" FontSize="17" Foreground="{DynamicResource KeyIcon}" Margin="0,0,10,0"/>
+          <StackPanel Grid.Column="1">
+            <TextBlock Text="Passwörter" FontSize="15" FontWeight="SemiBold"/>
+            <TextBlock x:Name="TxtSub" Foreground="{DynamicResource Muted}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+          <Button Grid.Column="2" x:Name="BtnClose" Style="{DynamicResource Ghost}" ToolTip="Schließen (Esc)">
+            <TextBlock Text="&#xE711;" Style="{DynamicResource Icon}" FontSize="11"/>
+          </Button>
+        </Grid>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource FieldBg}" CornerRadius="9" Padding="3" Margin="0,0,0,8">
+          <UniformGrid Columns="3">
+            <Button x:Name="BtnScFolder" Style="{DynamicResource TabOff}" Padding="6,5" ToolTip="Nur der Kundenordner der Sitzung">
+              <TextBlock x:Name="TxtScFolder" Text="Kunde" TextTrimming="CharacterEllipsis"/>
+            </Button>
+            <Button x:Name="BtnScDoc" Style="{DynamicResource TabOff}" Padding="6,5" Content="Dokument"/>
+            <Button x:Name="BtnScAll" Style="{DynamicResource TabOff}" Padding="6,5" Content="Alle Kunden"/>
+          </UniformGrid>
+        </Border>
+        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="9" Background="{DynamicResource SearchBg}" Margin="0,0,0,8">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="&#xE721;" Style="{DynamicResource Icon}" Foreground="{DynamicResource Muted}" Margin="10,0,4,0"/>
+            <TextBox Grid.Column="1" x:Name="TxtSearch" BorderThickness="0" Background="Transparent" Padding="6,8"/>
+            <TextBlock Grid.Column="1" x:Name="TxtPh" IsHitTestVisible="False" Margin="13,0,0,0" VerticalAlignment="Center"
+                       Foreground="{DynamicResource Placeholder}" Text="Credential suchen …"/>
+          </Grid>
+        </Border>
+        <TextBlock x:Name="TxtInfo" DockPanel.Dock="Bottom" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="2,8,0,0" TextWrapping="Wrap"/>
+        <ListBox x:Name="Lst" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" Foreground="{DynamicResource Text}"/>
+      </DockPanel>
+    </Border>
+  </Grid>
+</local:FlyoutWindow>
