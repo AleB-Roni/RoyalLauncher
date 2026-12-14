@@ -63,9 +63,6 @@
         <StackPanel Grid.Column="1" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="RoyalLauncher" FontSize="20" FontWeight="SemiBold"/>
-            <Border Background="{DynamicResource AccentLight}" CornerRadius="6" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-              <TextBlock Text=".NET-Vorschau" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-            </Border>
           </StackPanel>
           <TextBlock x:Name="TxtDocTitle" Text="Kein Dokument geöffnet" Foreground="{DynamicResource Muted}"/>
         </StackPanel>

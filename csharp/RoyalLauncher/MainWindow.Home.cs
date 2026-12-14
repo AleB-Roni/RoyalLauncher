@@ -313,7 +313,7 @@ namespace RoyalLauncher
             _doc = d;
             _tileDoc = null; _tilePath = "\\";
             TxtDocTitle.Text = d.Name;
-            Title = $"RoyalLauncher {Version} (.NET-Vorschau) – {d.Name}";
+            Title = $"RoyalLauncher {Version} – {d.Name}";
             TxtEmpty.Visibility = Visibility.Collapsed;
             if (clearSearch && TxtSearch.Text != "") TxtSearch.Clear();
             ChkAllDocs.Visibility = _docs.Count > 1 ? Visibility.Visible : Visibility.Collapsed;

@@ -6,24 +6,37 @@ Schneller Zugriff auf Verbindungen und Credentials aus **Royal TS / Royal Server
 
 ## Download
 
-Fertige Versionen liegen unter **Releases** als ZIP:
+Fertige Versionen liegen unter **Releases**. Ab 3.0 ist RoyalLauncher eine native .NET-Anwendung – deutlich schneller als die bisherige PowerShell-Version und weiterhin **portabel** (nichts installieren, keine Admin-Rechte).
+
+| Datei | Zweck |
+|---|---|
+| `RoyalLauncher-<Version>.zip` | **das Programm** (.NET) – empfohlen |
+| `RoyalLauncher-PowerShell-<Version>.zip` | bisherige PowerShell-Version als Rückfall |
+
+Inhalt des ZIPs:
 
 | Inhalt | Zweck |
 |---|---|
-| `RoyalLauncher.exe` | das Programm |
-| `RoyalLauncher.Native.dll` | fertig kompilierte Hilfsfunktionen (RDP-Tabs, schneller Index, Eintippen) – bitte mitkopieren |
-| `RoyalLauncher.exe.config` | erlaubt das Laden der mitgelieferten DLLs auch aus einem heruntergeladenen ZIP – bitte mitkopieren |
-| `Modules\` | Royal-PowerShell-Module – damit muss auf dem PC nichts installiert werden |
-| `wartung\`, `WebView2\` | Wartungstool und eingebetteter Edge für das Wartungsfenster |
+| `RoyalLauncher.exe`, `*.dll`, `RoyalLauncher.exe.config` | das Programm (braucht nur das in Windows 10/11 enthaltene .NET Framework 4.8) |
+| `Modules\` | Royal-PowerShell-Module zum Lesen der Royal-Dokumente und für den Royal Server |
+| `wartung\`, `runtimes\` | Wartungstool und eingebetteter Edge (WebView2) für das Wartungsfenster |
 | `README.md` | diese Anleitung |
 
-ZIP entpacken (z. B. nach `C:\Tools\RoyalLauncher\`) und `RoyalLauncher.exe` starten.
+ZIP entpacken (z. B. nach `Dokumente\RoyalLauncher`) und `RoyalLauncher.exe` starten. Alle Dateien müssen zusammen bleiben.
 
-Beim Start entfernt RoyalLauncher die Windows-Markierung „aus dem Internet heruntergeladen“ von den mitgelieferten DLLs selbst. Falls Windows die EXE trotzdem blockiert: vor dem Entpacken Rechtsklick auf das ZIP → *Eigenschaften* → *Zulassen*.
+Falls Windows die EXE blockiert: vor dem Entpacken Rechtsklick auf das ZIP → *Eigenschaften* → *Zulassen*. Da die EXE nicht signiert ist, kann SmartScreen beim ersten Start warnen → *Weitere Informationen* → *Trotzdem ausführen*.
 
-Da die EXE nicht signiert ist, kann Windows SmartScreen beim ersten Start warnen → *Weitere Informationen* → *Trotzdem ausführen*. Manche Virenscanner melden mit PS2EXE gebaute Programme fälschlich; dann alternativ `Start-RoyalLauncher.cmd` aus dem Quellcode nutzen.
+**Umstieg von der PowerShell-Version:** nichts zu tun – beide Versionen nutzen dieselben Einstellungen (`%APPDATA%\RoyalLauncher\settings.json`), Kunden/Favoriten samt Zwischenspeicher, Hauptadmins, eigene Gruppen, Symbole, Tastenkürzel und die Daten des Wartungstools. Man kann beide parallel verwenden.
 
-## Sitzungen im Launcher (ab 2.0)
+## Kunden, Suche, Gruppen
+
+- **Kundenliste links:** gemerkte Kunden (☆ merkt das aktuelle Dokument), Klick wechselt sofort, `Strg+1 … 9`. Kunden öffnen sich auch nach einem Neustart ohne Royal Server (verschlüsselter Zwischenspeicher). Rechtsklick: sortieren, neu laden, entfernen.
+- **Alle Kunden durchsuchen:** Schalter neben der Suche, sobald mehrere Dokumente offen sind.
+- **Symbole und Favoriten:** Symbole werden automatisch gewählt oder per `Strg+I` festgelegt; `Strg+D` markiert Verbindungen mit ★ (stehen oben, Filter „Nur ★“).
+- **Kacheln** (`Strg+L`) mit Ordnernavigation, **eigene Gruppen** (`Strg+G`) per Drag & Drop – oder die Royal-Ordner einmalig als Gruppen übernehmen.
+- **Einstellungen** (Zahnrad, `Strg+,`) inkl. frei belegbarer Tastenkürzel; Zoom mit `Strg+Mausrad`.
+
+## Sitzungen im Launcher
 
 RDP-Verbindungen öffnen als **Tabs im RoyalLauncher** – ähnlich wie in Royal TS oder Remote Desktop Manager. Mehrere Sitzungen laufen parallel (*+* in der Tab-Leiste öffnet weitere), der Tab **Start** führt jederzeit zurück zur gewohnten Startseite zum Suchen und Kopieren.
 
@@ -48,26 +61,26 @@ Der Knopf **Wartung** oben rechts (oder `Strg+M`) öffnet das Wartungstool in ei
 - Ist das Kundendokument ein Favorit, aber noch nicht geladen, bietet die Wartung an, es zu laden.
 - Kunden, Vorlagen und laufende Wartungen bleiben in `%LOCALAPPDATA%\RoyalLauncher\WebView2` gespeichert. Daten aus der bisherigen Browser-Version übernimmt man über *Mehr → Backup exportieren* im Browser und *Backup importieren* im Wartungsfenster.
 
-Benötigt die Microsoft Edge WebView2 Runtime (bei Windows 11 und aktuellem Windows 10 vorhanden). Beim Start aus dem Quellcode einmal `build\Build-Exe.ps1 -WebView2Only` ausführen.
+Benötigt die Microsoft Edge WebView2 Runtime (bei Windows 11 und aktuellem Windows 10 vorhanden). Für die PowerShell-Version aus dem Quellcode einmal `build\Build-Exe.ps1 -WebView2Only` ausführen.
 
 ## Neue Version veröffentlichen
 
-1. Änderungen in `src/RoyalLauncher.ps1` vornehmen.
-2. **Doppelklick** auf `GitHub-Upload.command` (Mac) bzw. `GitHub-Upload.cmd` (Windows).
-3. Kurz beschreiben, was geändert wurde, und bei der Frage nach der Version z. B. `1.7.1` eingeben.
-4. GitHub baut die EXE automatisch (Reiter **Actions**, ca. 2–3 Minuten) und legt sie unter **Releases** ab.
-
-Ohne Versionsnummer wird nur hochgeladen; die EXE gibt es dann als Build-Ergebnis im jeweiligen Actions-Lauf.
-
-Beim allerersten Upload legt das Skript das private Repo `AleB-Roni/RoyalLauncher` an (mit GitHub-CLI `gh`) oder fragt nach der Repo-URL.
+1. Änderungen vornehmen (`csharp/RoyalLauncher/` – die .NET-Version; `src/` – PowerShell-Version und Wartungstool).
+2. **Doppelklick** auf `GitHub-Upload.command` (Mac) bzw. `GitHub-Upload.cmd` (Windows), kurz beschreiben, was geändert wurde.
+3. Auf GitHub unter **Releases → Draft a new release** einen Tag wie `v3.0.1` anlegen und veröffentlichen.
+4. GitHub baut beide Versionen (Reiter **Actions**, ca. 3 Minuten) und hängt die ZIPs an das Release.
 
 ## Lokal bauen (Windows)
 
+.NET-Version (benötigt das .NET SDK):
+
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build\Build-Exe.ps1 -Version 1.7.0 -IncludeModules
+dotnet build .\csharp\RoyalLauncher\RoyalLauncher.csproj -c Release -o dist-net
 ```
 
-oder Doppelklick auf `Build-Exe.cmd`. Ergebnis liegt in `dist\`.
+Danach die Royal-Module nach `dist-net\Modules` legen (`Save-Module RoyalServer.PowerShell, RoyalDocument.PowerShell -Path dist-net\Modules`).
+
+PowerShell-Version: `powershell -ExecutionPolicy Bypass -File .\build\Build-Exe.ps1 -Version 3.0.0 -IncludeModules` oder Doppelklick auf `Build-Exe.cmd` (Ergebnis in `dist\`).
 
 ## Sicherheit
 
@@ -85,16 +98,24 @@ Ob EFS verfügbar ist (Windows Pro/Enterprise, NTFS), steht beim Start im Protok
 ## Aufbau
 
 ```
-src/RoyalLauncher.ps1          Programm (WPF / PowerShell 5.1)
+csharp/RoyalLauncher/          Programm (.NET Framework 4.8, WPF) – Standard ab 3.0
+  Core/                        Einstellungen, Verschlüsselung, Zwischenablage, Symbole, Tastenkürzel
+  Royal/                       Royal-Module (Runspace), Index, Konten, eigene Gruppen
+  Sessions/                    eingebettetes RDP, Seitenpanels
+  Launch/                      mstsc, SSH, Browser
+  Dialogs/, Wartung/           Dialoge, Wartungsfenster (WebView2)
+src/RoyalLauncher.ps1          PowerShell-Version (Rückfall)
 src/wartung/Wartungstool.html  Wartungstool (läuft im Wartungsfenster oder eigenständig im Browser)
 assets/RoyalLauncher.ico       Symbol
-build/Build-Exe.ps1            baut die EXE (PS2EXE)
+build/Build-Exe.ps1            baut die PowerShell-EXE (PS2EXE)
+docs/CSHARP-PORT.md            Plan und Stand des Umbaus auf .NET
 .github/workflows/build.yml    automatischer Build bei jedem Push / Release-Tag
 GitHub-Upload.command / .cmd   Doppelklick-Upload nach GitHub
-Start-RoyalLauncher.cmd        ohne EXE direkt aus dem Quellcode starten
+Start-RoyalLauncher.cmd        PowerShell-Version direkt aus dem Quellcode starten
 ```
 
 ## Voraussetzungen
 
-- Windows 10/11 mit Windows PowerShell 5.1 (vorinstalliert)
+- Windows 10/11 (.NET Framework 4.8 und Windows PowerShell 5.1 sind vorinstalliert)
+- für das Wartungsfenster: Microsoft Edge WebView2 Runtime (bei Windows 11 und aktuellem Windows 10 vorhanden)
 - Royal-Module `RoyalServer.PowerShell` und `RoyalDocument.PowerShell` – im Release-ZIP enthalten

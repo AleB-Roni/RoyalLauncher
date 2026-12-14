@@ -40,7 +40,7 @@ namespace RoyalLauncher
             _logins = new LoginService(_settings);
             _favs = new FavoriteStore(_settings);
             _ext = new Launch.ExternalLauncher(_settings, _clip, t => Toast(t));
-            Title = $"RoyalLauncher {Version} (.NET-Vorschau)";
+            Title = $"RoyalLauncher {Version}";
             ThemeManager.Apply(_settings.Theme);
             UpdateThemeGlyph();
 

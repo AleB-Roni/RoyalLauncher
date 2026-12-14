@@ -46,14 +46,14 @@ jobs:
         shell: powershell
         run: |
           Copy-Item README.md dist\
-          Compress-Archive -Path dist\* -DestinationPath "RoyalLauncher-${{ steps.ver.outputs.version }}.zip" -Force
+          Compress-Archive -Path dist\* -DestinationPath "RoyalLauncher-PowerShell-${{ steps.ver.outputs.version }}.zip" -Force
 
       # Darf scheitern (z. B. volles Artefakt-Kontingent des Kontos) – das Release ist davon unabhängig
       - name: Build-Ergebnis hochladen
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: RoyalLauncher-${{ steps.ver.outputs.version }}-portable
+          name: RoyalLauncher-PowerShell-${{ steps.ver.outputs.version }}
           path: dist/
           retention-days: 7
 
@@ -61,10 +61,10 @@ jobs:
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          files: RoyalLauncher-*.zip
+          files: RoyalLauncher-PowerShell-*.zip
           generate_release_notes: true
 
-  # Neue native .NET-Version (Vorschau) – wird parallel zur PowerShell-Version gebaut
+  # Native .NET-Version – das Standard-Release (RoyalLauncher-<Version>.zip)
   dotnet:
     runs-on: windows-latest
     steps:
@@ -90,6 +90,10 @@ jobs:
           dotnet build csharp/RoyalLauncher/RoyalLauncher.csproj -c Release -p:Version=${{ steps.ver.outputs.version }} -o dist-net
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem dist-net | Format-Table Name, Length
+          foreach ($f in 'RoyalLauncher.exe', 'RoyalLauncher.exe.config', 'wartung\Wartungstool.html', 'Microsoft.Web.WebView2.Wpf.dll') {
+            if (-not (Test-Path (Join-Path dist-net $f))) { throw "Fehlt im Build: $f" }
+          }
+          if (-not (Get-ChildItem dist-net -Recurse -Filter WebView2Loader.dll)) { throw 'Fehlt im Build: WebView2Loader.dll' }
 
       - name: Royal-Module beilegen
         shell: powershell
@@ -101,10 +105,11 @@ jobs:
           New-Item -ItemType Directory -Path dist-net\Modules -Force | Out-Null
           foreach ($m in 'RoyalServer.PowerShell', 'RoyalDocument.PowerShell') { Save-Module -Name $m -Path dist-net\Modules -Repository PSGallery -Force }
           Remove-Item dist-net\*.pdb -ErrorAction SilentlyContinue
-          Compress-Archive -Path dist-net\* -DestinationPath "RoyalLauncher-NET-${{ steps.ver.outputs.version }}-Vorschau.zip" -Force
+          Copy-Item README.md dist-net\
+          Compress-Archive -Path dist-net\* -DestinationPath "RoyalLauncher-${{ steps.ver.outputs.version }}.zip" -Force
 
       - name: Release ergänzen
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          files: RoyalLauncher-NET-*.zip
+          files: RoyalLauncher-${{ steps.ver.outputs.version }}.zip

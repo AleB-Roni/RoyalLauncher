@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.0.0
+- **RoyalLauncher ist jetzt eine native .NET-Anwendung** (WPF, .NET Framework 4.8) – deutlich schneller, weiterhin portabel ohne Installation
+- Alle Funktionen der PowerShell-Version 2.1: Royal Server mit MFA, Kundenliste mit verschlüsseltem Zwischenspeicher, Suche über alle Kunden, RDP-Tabs mit Seitenpanels, Sitzungsmenü, Eintippen, mstsc/SSH/Web, Hauptadmin und Kontoauswahl, Symbole, Favoriten, Kacheln, eigene Gruppen per Drag & Drop, Einstellungen mit frei belegbaren Tastenkürzeln, Zoom, Wartungsfenster
+- Dokumente werden im Hintergrund geöffnet und indiziert – das Fenster bleibt immer bedienbar
+- Gleiche Daten wie die PowerShell-Version: Einstellungen, Kunden, Zwischenspeicher, Gruppen und Wartungsdaten werden gemeinsam genutzt
+- Release enthält `RoyalLauncher-<Version>.zip` (.NET) und `RoyalLauncher-PowerShell-<Version>.zip` als Rückfall
+
 ## 2.1.0
 - Sitzungsmenü wie in RDM (Knopf „…“ oder Rechtsklick auf den Tab): neu verbinden, Auflösung an das Fenster anpassen (notfalls automatisch neu verbinden), Bild skalieren (Smart Sizing), Vollbild, Strg+Alt+Entf senden, Host/Benutzer/Passwort kopieren, Sitzung duplizieren, im Remotedesktop-Fenster öffnen, trennen, andere Tabs schließen
 - Eintippen: Zwischenablage oder Passwort als simulierte Tastatureingabe in die Sitzung senden – funktioniert auch in Windows-Anmeldemasken (Knopf mit Tastatur-Symbol, im Passwort-Panel Tastatur-Knopf oder Strg+Enter)
