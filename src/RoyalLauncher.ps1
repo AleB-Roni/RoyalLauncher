@@ -64,6 +64,10 @@ $localModules = Join-Path $script:AppDir 'Modules'
 
 # Aus dem Internet geladene ZIPs markieren jede entpackte Datei als "aus dem Internet" (Zone.Identifier).
 # .NET verweigert dann das Laden der DLLs (HRESULT 0x80131515) – Markierung bei den mitgelieferten Ordnern entfernen.
+foreach ($f in 'RoyalLauncher.Native.dll', 'RoyalLauncher.Native.dll.sha256') {
+    $p = Join-Path $script:AppDir $f
+    if (Test-Path -LiteralPath $p) { try { Unblock-File -LiteralPath $p -ErrorAction SilentlyContinue } catch { } }
+}
 foreach ($d in 'Modules', 'WebView2', 'wartung') {
     $p = Join-Path $script:AppDir $d
     if (Test-Path -LiteralPath $p) {
@@ -138,7 +142,7 @@ $settings = [pscustomobject]@{
     RoyalServer = ''; Port = 54899; UseSSL = $true; DestinationHost = ''; UserName = ''; DocumentId = ''
     Theme = 'System'; Zoom = 1.0; MouseLeft = 'User'; MouseRight = 'Password'; Hotkeys = $null
     MouseLeftConn = 'Connect'; RdpEmbedded = $true; RdpFullscreen = $true; RdpMultimon = $false; RdpAutoLogin = $true
-    RdpCredSeconds = 45; SshClient = 'Auto'; WebCopyPassword = $true; LastTab = 'Conn'
+    RdpCredSeconds = 45; TypeDelayMs = 15; SshClient = 'Auto'; WebCopyPassword = $true; LastTab = 'Conn'
     CredLinks = $true; CredLinkCopyPassword = $true
     MainAdmins = $null; DefaultLogin = 'Main'; AskLoginOnConnect = $false
     Favorites = @(); DiskCache = $true
@@ -166,6 +170,11 @@ function Save-Settings {
 function Get-Prop {
     param($Object, [string[]]$Names)
     if ($null -eq $Object) { return $null }
+    # Schneller Weg über C# (Reflection mit Zwischenspeicher); nur wenn alle Namen echte .NET-Eigenschaften sind
+    if ($script:FastProp) {
+        $v = $script:FastProp::Prop($Object, $Names)
+        if (-not [object]::ReferenceEquals($v, $script:FastMissing)) { return $v }
+    }
     foreach ($n in $Names) {
         $v = $Object.$n
         if ($null -ne $v -and "$v" -ne '') { return $v }
@@ -895,7 +904,7 @@ function Build-Index {
       <Setter Property="Background" Value="{DynamicResource CardBg}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="CornerRadius" Value="12"/>
       <Setter Property="Padding" Value="14"/>
     </Style>
 
@@ -937,11 +946,45 @@ function Build-Index {
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" RenderTransformOrigin="0.5,0.5">
+              <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Border.RenderTransform>
+              <Grid>
+                <Border x:Name="Hl" Background="{DynamicResource Text}" Opacity="0" CornerRadius="7"/>
+                <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+              </Grid>
             </Border>
             <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard><DoubleAnimation Storyboard.TargetName="Hl" Storyboard.TargetProperty="Opacity" To="0.07" Duration="0:0:0.12"/></Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard><DoubleAnimation Storyboard.TargetName="Hl" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2"/></Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.96" Duration="0:0:0.07"/>
+                      <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.96" Duration="0:0:0.07"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.14"/>
+                      <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.14"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
+              </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
               </Trigger>
@@ -949,11 +992,6 @@ function Build-Index {
           </ControlTemplate>
         </Setter.Value>
       </Setter>
-      <Style.Triggers>
-        <Trigger Property="IsMouseOver" Value="True">
-          <Setter Property="Background" Value="{DynamicResource Hover}"/>
-        </Trigger>
-      </Style.Triggers>
     </Style>
 
     <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -1008,7 +1046,7 @@ function Build-Index {
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
             <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
               <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -1032,7 +1070,7 @@ function Build-Index {
         <Setter.Value>
           <ControlTemplate TargetType="PasswordBox">
             <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
               <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -1079,7 +1117,7 @@ function Build-Index {
                             IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                 <ToggleButton.Template>
                   <ControlTemplate TargetType="ToggleButton">
-                    <Border x:Name="Bd" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6">
+                    <Border x:Name="Bd" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8">
                       <TextBlock Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="10" HorizontalAlignment="Right"
                                  VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource Muted}"/>
                     </Border>
@@ -1113,12 +1151,141 @@ function Build-Index {
       </Setter>
     </Style>
 
+    <!-- Häkchen als moderner Schalter mit Animation -->
     <Style TargetType="CheckBox">
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>
       <Setter Property="Margin" Value="0,0,14,0"/>
       <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Grid Background="Transparent">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <Border x:Name="Track" Width="32" Height="18" CornerRadius="9" Background="{DynamicResource Line}" VerticalAlignment="Center">
+                <Ellipse x:Name="Knob" Width="12" Height="12" Fill="#FFFFFF" HorizontalAlignment="Left" Margin="3,0,0,0">
+                  <Ellipse.RenderTransform><TranslateTransform X="0"/></Ellipse.RenderTransform>
+                </Ellipse>
+              </Border>
+              <ContentPresenter x:Name="Cp" Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/>
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="14" Duration="0:0:0.16">
+                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0:0:0.16">
+                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
+              </Trigger>
+              <Trigger Property="Content" Value="{x:Null}">
+                <Setter TargetName="Cp" Property="Margin" Value="0"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Track" Property="Opacity" Value="0.85"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Kontextmenüs -->
+    <Style TargetType="ContextMenu">
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ContextMenu">
+            <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10"
+                    Padding="0,5" Margin="0,0,10,10">
+              <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.28" Color="#000000"/></Border.Effect>
+              <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="MenuItem">
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="MenuItem">
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="8,6,10,6" Margin="5,1">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="26"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="14"/>
+                </Grid.ColumnDefinitions>
+                <ContentPresenter x:Name="Ic" ContentSource="Icon" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                <TextBlock x:Name="Chk" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{DynamicResource Accent}" Visibility="Collapsed"/>
+                <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource Muted}" FontSize="11.5"
+                           Margin="24,0,0,0" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" x:Name="Arrow" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="9"
+                           VerticalAlignment="Center" HorizontalAlignment="Right" Visibility="Collapsed"/>
+                <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="4" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                       IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                  <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10"
+                          Padding="0,5" Margin="0,0,10,10">
+                    <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.28" Color="#000000"/></Border.Effect>
+                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                  </Border>
+                </Popup>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Chk" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Ic" Property="Visibility" Value="Collapsed"/>
+              </Trigger>
+              <Trigger Property="Role" Value="SubmenuHeader">
+                <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Separator">
+            <Border Height="1" Background="{DynamicResource Line}" Margin="10,4"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
 
     <Style TargetType="ScrollBar">
@@ -1255,7 +1422,11 @@ function Build-Index {
           </StackPanel>
         </Border>
         <ScrollViewer Grid.Column="1" x:Name="SvSessTabs" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-          <StackPanel x:Name="PnlSessTabs" Orientation="Horizontal"/>
+          <StackPanel x:Name="PnlSessTabs" Orientation="Horizontal">
+            <Button x:Name="BtnSessNew" Tag="+" Style="{StaticResource Ghost}" Padding="9,6" ToolTip="Weitere Verbindung öffnen">
+              <TextBlock Text="&#xE710;" Style="{StaticResource Icon}" FontSize="12"/>
+            </Button>
+          </StackPanel>
         </ScrollViewer>
         <TextBlock Grid.Column="2" x:Name="TxtSessCount" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="10,0,4,0"/>
       </Grid>
@@ -1978,8 +2149,17 @@ function Build-Index {
             <Button x:Name="BtnSessReconnect" Style="{StaticResource Ghost}" ToolTip="Neu verbinden">
               <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}"/>
             </Button>
+            <Button x:Name="BtnSessFit" Style="{StaticResource Ghost}" ToolTip="Auflösung an die Fenstergröße anpassen (falls nötig: neu verbinden)">
+              <TextBlock Text="&#xE9A6;" Style="{StaticResource Icon}"/>
+            </Button>
             <Button x:Name="BtnSessFull" Style="{StaticResource Ghost}" ToolTip="Vollbild (zurück mit der Verbindungsleiste oder Strg+Alt+Pause)">
               <TextBlock Text="&#xE740;" Style="{StaticResource Icon}"/>
+            </Button>
+            <Button x:Name="BtnSessType" Style="{StaticResource Ghost}" ToolTip="Zwischenablage eintippen – Text wird als Tastatureingabe gesendet (z. B. für Anmeldemasken)">
+              <TextBlock Text="&#xE765;" Style="{StaticResource Icon}"/>
+            </Button>
+            <Button x:Name="BtnSessMore" Style="{StaticResource Ghost}" ToolTip="Weitere Aktionen (auch Rechtsklick auf den Tab)">
+              <TextBlock Text="&#xE712;" Style="{StaticResource Icon}"/>
             </Button>
             <Button x:Name="BtnSessClose" Style="{StaticResource Ghost}" ToolTip="Sitzung trennen und Tab schließen">
               <TextBlock Text="&#xE711;" Style="{StaticResource Icon}"/>
@@ -2125,18 +2305,18 @@ function Read-ServerFields {
 # ================================================================ Theme, Größe, Hotkeys, Maus
 $script:Palettes = @{
     Light = @{
-        Bg = '#F3F5F9'; CardBg = '#FFFFFF'; Text = '#1F2937'; Muted = '#6B7280'; Line = '#E2E6EE'; Hover = '#F1F4F9'
-        Accent = '#2563EB'; AccentHover = '#1D4ED8'; AccentLight = '#E8F0FE'; OnAccent = '#FFFFFF'
-        InputBg = '#FFFFFF'; FieldBg = '#F8FAFC'; AltRow = '#FAFBFD'; SearchBg = '#FAFBFD'; Badge = '#EEF2F7'
-        Placeholder = '#9CA3AF'; ToastBg = '#1F2937'; ToastText = '#FFFFFF'; DangerFg = '#B91C1C'; DangerLine = '#FCA5A5'
-        SelText = '#1F2937'; ScrollThumb = '#C7CDD8'; KeyIcon = '#D97706'
+        Bg = '#F5F6FA'; CardBg = '#FFFFFF'; Text = '#111827'; Muted = '#6B7280'; Line = '#E4E7EF'; Hover = '#F1F2F7'
+        Accent = '#4F46E5'; AccentHover = '#4338CA'; AccentLight = '#EEF0FF'; OnAccent = '#FFFFFF'
+        InputBg = '#FFFFFF'; FieldBg = '#F6F7FB'; AltRow = '#FAFAFD'; SearchBg = '#F6F7FB'; Badge = '#EEF0F6'
+        Placeholder = '#9CA3AF'; ToastBg = '#111827'; ToastText = '#FFFFFF'; DangerFg = '#DC2626'; DangerLine = '#FECACA'
+        SelText = '#111827'; ScrollThumb = '#CBD0DC'; KeyIcon = '#D97706'
     }
     Dark = @{
-        Bg = '#111318'; CardBg = '#1A1D24'; Text = '#E5E7EB'; Muted = '#9CA3AF'; Line = '#2C313C'; Hover = '#242936'
-        Accent = '#3B82F6'; AccentHover = '#2563EB'; AccentLight = '#1E3A6E'; OnAccent = '#FFFFFF'
-        InputBg = '#14171D'; FieldBg = '#22262F'; AltRow = '#1D2028'; SearchBg = '#14171D'; Badge = '#2A2F3A'
-        Placeholder = '#6B7280'; ToastBg = '#374151'; ToastText = '#FFFFFF'; DangerFg = '#F87171'; DangerLine = '#7F1D1D'
-        SelText = '#F9FAFB'; ScrollThumb = '#3A404D'; KeyIcon = '#F59E0B'
+        Bg = '#0E1015'; CardBg = '#161920'; Text = '#E6E8EE'; Muted = '#8B93A3'; Line = '#262B35'; Hover = '#1F232C'
+        Accent = '#6366F1'; AccentHover = '#4F46E5'; AccentLight = '#272B55'; OnAccent = '#FFFFFF'
+        InputBg = '#11141A'; FieldBg = '#1C2029'; AltRow = '#191C24'; SearchBg = '#11141A'; Badge = '#242935'
+        Placeholder = '#5F6675'; ToastBg = '#2A2F3B'; ToastText = '#FFFFFF'; DangerFg = '#F87171'; DangerLine = '#7F1D1D'
+        SelText = '#F3F4F6'; ScrollThumb = '#363C49'; KeyIcon = '#F59E0B'
     }
 }
 $script:EffectiveTheme = 'Light'
@@ -3447,7 +3627,7 @@ function Update-FavoritesBar {
         $b.Tag = $f.Key
         $b.Add_Click({ param($s, $e) $fav = Get-Favorite $s.Tag; if ($fav) { Open-Favorite $fav } })
 
-        $cm = New-Object System.Windows.Controls.ContextMenu
+        $cm = New-ThemedContextMenu
         $mi1 = New-Object System.Windows.Controls.MenuItem; $mi1.Header = 'Öffnen'; $mi1.Tag = $f.Key
         $mi1.Add_Click({ param($s, $e) $fav = Get-Favorite $s.Tag; if ($fav) { Open-Favorite $fav } })
         $mi2 = New-Object System.Windows.Controls.MenuItem; $mi2.Header = 'Vom Royal Server neu laden'; $mi2.Tag = $f.Key
@@ -5586,6 +5766,123 @@ namespace RoyalLauncher {
         }
     }
 
+    // Schneller Eigenschaftszugriff für den Dokument-Index (ersetzt den langsamen PowerShell-Zugriff).
+    // Liefert Missing, wenn ein Name nicht per Reflection auflösbar ist – dann übernimmt der PowerShell-Weg.
+    public static class Fast {
+        public static readonly object Missing = new object();
+        static readonly System.Collections.Generic.Dictionary<string, PropertyInfo> cache = new System.Collections.Generic.Dictionary<string, PropertyInfo>();
+        static PropertyInfo Find(Type t, string n) {
+            string k = t.FullName + "|" + n;
+            PropertyInfo p;
+            lock (cache) { if (cache.TryGetValue(k, out p)) return p; }
+            p = null;
+            try { p = t.GetProperty(n, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase); }
+            catch (AmbiguousMatchException) {
+                for (Type x = t; x != null && p == null; x = x.BaseType) {
+                    foreach (PropertyInfo q in x.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)) {
+                        if (string.Equals(q.Name, n, StringComparison.OrdinalIgnoreCase) && q.GetIndexParameters().Length == 0) { p = q; break; }
+                    }
+                }
+            }
+            if (p != null && p.GetIndexParameters().Length != 0) p = null;
+            lock (cache) { cache[k] = p; }
+            return p;
+        }
+        public static object Prop(object o, string[] names) {
+            if (o == null) return null;
+            Type t = o.GetType();
+            foreach (string n in names) {
+                PropertyInfo p = Find(t, n);
+                if (p == null) return Missing;
+                object v;
+                try { v = p.GetValue(o, null); } catch { return Missing; }
+                if (v != null && v.ToString() != "") return v;
+            }
+            return null;
+        }
+    }
+
+    // Text als Tastatureingaben senden (für Anmeldemasken, in die man nicht einfügen kann)
+    public static class KeyTyper {
+        [StructLayout(LayoutKind.Sequential)]
+        struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+        [StructLayout(LayoutKind.Explicit)]
+        struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct INPUT { public uint type; public INPUTUNION u; }
+        [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, INPUT[] inputs, int size);
+        [DllImport("user32.dll")] static extern short VkKeyScanExW(char ch, IntPtr hkl);
+        [DllImport("user32.dll")] static extern uint MapVirtualKeyExW(uint code, uint mapType, IntPtr hkl);
+        [DllImport("user32.dll")] static extern short GetKeyState(int vk);
+        [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
+        const uint KEYUP = 2, UNICODE = 4, SCANCODE = 8, EXTENDED = 1;
+        public static volatile bool Busy;
+        public static volatile bool Cancel;
+
+        static void Send(ushort vk, ushort scan, uint flags) {
+            INPUT[] a = new INPUT[1];
+            a[0].type = 1;
+            a[0].u.ki.wVk = vk; a[0].u.ki.wScan = scan; a[0].u.ki.dwFlags = flags;
+            SendInput(1, a, Marshal.SizeOf(typeof(INPUT)));
+        }
+        static void Key(ushort vk, bool up, bool extended, IntPtr hkl) {
+            ushort sc = (ushort)MapVirtualKeyExW(vk, 0, hkl);
+            Send(0, sc, SCANCODE | (up ? KEYUP : 0) | (extended ? EXTENDED : 0));
+        }
+        static void TypeChar(char ch, IntPtr hkl) {
+            if (ch == '\r') return;
+            if (ch == '\n') { Key(0x0D, false, false, hkl); Key(0x0D, true, false, hkl); return; }
+            short r = VkKeyScanExW(ch, hkl);
+            if (r == -1 || (r & 0xFF) == 0xFF) { Send(0, ch, UNICODE); Send(0, ch, UNICODE | KEYUP); return; }
+            ushort vk = (ushort)(r & 0xFF);
+            int mods = (r >> 8) & 0xFF;
+            bool shift = (mods & 1) != 0, ctrl = (mods & 2) != 0, alt = (mods & 4) != 0;
+            if (char.IsLetter(ch) && (GetKeyState(0x14) & 1) != 0) shift = !shift;
+            if (ctrl) Key(0xA2, false, false, hkl);
+            if (alt) Key(0xA4, false, false, hkl);
+            if (shift) Key(0xA0, false, false, hkl);
+            Key(vk, false, false, hkl); Key(vk, true, false, hkl);
+            if (shift) Key(0xA0, true, false, hkl);
+            if (alt) Key(0xA4, true, false, hkl);
+            if (ctrl) Key(0xA2, true, false, hkl);
+        }
+        public static bool TypeAsync(string text, int startDelay, int charDelay) {
+            if (Busy || string.IsNullOrEmpty(text)) return false;
+            Busy = true; Cancel = false;
+            IntPtr hkl = GetKeyboardLayout(0);
+            System.Threading.Thread t = new System.Threading.Thread(delegate() {
+                try {
+                    System.Threading.Thread.Sleep(startDelay);
+                    foreach (char ch in text) {
+                        if (Cancel) break;
+                        TypeChar(ch, hkl);
+                        System.Threading.Thread.Sleep(charDelay);
+                    }
+                } catch { }
+                finally { Busy = false; }
+            });
+            t.IsBackground = true;
+            t.Start();
+            return true;
+        }
+        // Strg+Alt+Ende = Strg+Alt+Entf in der Remotesitzung
+        public static void CtrlAltEndAsync(int startDelay) {
+            IntPtr hkl = GetKeyboardLayout(0);
+            System.Threading.Thread t = new System.Threading.Thread(delegate() {
+                try {
+                    System.Threading.Thread.Sleep(startDelay);
+                    Key(0xA2, false, false, hkl); Key(0xA4, false, false, hkl);
+                    Key(0x23, false, true, hkl); Key(0x23, true, true, hkl);
+                    Key(0xA4, true, false, hkl); Key(0xA2, true, false, hkl);
+                } catch { }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+    }
+
     public static class Com {
         public static object Get(object o, string name) {
             return o.GetType().InvokeMember(name, BindingFlags.GetProperty, null, o, null);
@@ -5600,10 +5897,25 @@ namespace RoyalLauncher {
 }
 "@
 
+# Die EXE-Version liefert den C#-Teil fertig kompiliert mit (RoyalLauncher.Native.dll) – das spart das Übersetzen beim Start.
+# Passt die DLL nicht zum Quelltext (Hash-Datei daneben) oder fehlt sie (Start aus dem Quellcode), wird neu kompiliert.
+function Get-NativeHash {
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($script:RdpHostCode -replace "`r", ''))
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return (($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $sha.Dispose() }
+}
 function Initialize-RdpHost {
     if ('RoyalLauncher.RdpHost' -as [type]) { return }
     Add-Type -AssemblyName System.Windows.Forms, WindowsFormsIntegration
-    Add-Type -TypeDefinition $script:RdpHostCode -ReferencedAssemblies System.Windows.Forms, System.Drawing
+    $dll = Join-Path $script:AppDir 'RoyalLauncher.Native.dll'
+    $hashFile = "$dll.sha256"
+    $loaded = $false
+    if ((Test-Path -LiteralPath $dll) -and (Test-Path -LiteralPath $hashFile)) {
+        try {
+            if ((Get-Content -LiteralPath $hashFile -Raw).Trim() -eq (Get-NativeHash)) { Add-Type -Path $dll; $loaded = $true }
+        } catch { Write-Log "Native DLL nicht geladen: $($_.Exception.Message)" }
+    }
+    if (-not $loaded) { Add-Type -TypeDefinition $script:RdpHostCode -ReferencedAssemblies System.Windows.Forms, System.Drawing }
 }
 
 # Neueste installierte Version des Steuerelements (NotSafeForScripting = Passwort und alle Einstellungen erlaubt)
@@ -5780,7 +6092,7 @@ function Open-RdpSession {
     $s.Tab = New-SessionTab $s
     [void]$script:Sessions.Add($s)
     [void]$ui.SessHosts.Children.Add($box)
-    [void]$ui.PnlSessTabs.Children.Add($s.Tab.Root)
+    $ui.PnlSessTabs.Children.Insert([Math]::Max(0, $ui.PnlSessTabs.Children.Count - 1), $s.Tab.Root)
     Start-Anim $s.Tab.Root ([System.Windows.UIElement]::OpacityProperty) 1 260 -From 0
     Start-Anim $s.Tab.Shift ([System.Windows.Media.TranslateTransform]::YProperty) 0 300 -From 10
 
@@ -5974,6 +6286,11 @@ function New-SessionTab {
         param($sender, $e)
         if ($e.ChangedButton -eq 'Middle') { $t = Get-Session ([string]$sender.Tag); if ($t) { Close-RdpSession $t } }
     })
+    $b.Add_MouseRightButtonUp({
+        param($sender, $e)
+        $t = Get-Session ([string]$sender.Tag)
+        if ($t) { $e.Handled = $true; Show-SessionMenu $t $sender }
+    })
     $b.Add_MouseEnter({ param($sender, $e) if ($script:ActiveSession -and $script:ActiveSession.Id -eq $sender.Tag) { return }; $sender.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'Hover') })
     $b.Add_MouseLeave({ param($sender, $e) Update-SessionTabs })
     return @{ Root = $b; Shift = $shift; Dot = $dot; Title = $tt }
@@ -6072,6 +6389,7 @@ function Update-SessionToolbar {
     $ui.TxtSessSub.Text = (@($addr, $s.User, $cust, $state) | Where-Object { $_ }) -join '   ·   '
     $ui.DotSess.Fill = $s.Tab.Dot.Fill
     $ui.BtnSessFull.IsEnabled = ($s.State -eq 'Connected')
+    $ui.BtnSessType.IsEnabled = ($s.State -eq 'Connected')
 }
 
 # ---- Umschalten zwischen Startseite und Sitzungen
@@ -6141,7 +6459,10 @@ function Close-RdpSession {
 }
 
 function Remove-ClosedTabs {
-    foreach ($t in @($ui.PnlSessTabs.Children)) { if (-not (Get-Session ([string]$t.Tag))) { [void]$ui.PnlSessTabs.Children.Remove($t) } }
+    foreach ($t in @($ui.PnlSessTabs.Children)) {
+        if ($t -eq $ui.BtnSessNew) { continue }
+        if (-not (Get-Session ([string]$t.Tag))) { [void]$ui.PnlSessTabs.Children.Remove($t) }
+    }
 }
 
 function Close-AllSessions {
@@ -6618,7 +6939,7 @@ function Start-FlyConn {
 function Show-FlyConnMenu {
     param($ti)
     $c = $ti.Tag
-    $cm = New-Object System.Windows.Controls.ContextMenu
+    $cm = New-ThemedContextMenu
     $cm.Tag = $c
     $canStart = $c.Proto -in 'RDP', 'SSH', 'Web'
     [void]$cm.Items.Add((New-MenuItem 'Verbinden' { Start-FlyConn $this.Tag } $c $canStart))
@@ -6627,6 +6948,7 @@ function Show-FlyConnMenu {
     [void]$cm.Items.Add((New-MenuItem 'Host kopieren' { [System.Windows.Clipboard]::SetText([string]$this.Tag.Host); Hide-Flyout 'L'; Show-SessionToast "Host kopiert: $($this.Tag.Host)" } $c ([bool]$c.Host)))
     [void]$cm.Items.Add((New-MenuItem 'Benutzer kopieren' { Copy-FlyLogin $this.Tag 'User' } $c $true))
     [void]$cm.Items.Add((New-MenuItem 'Passwort kopieren' { Copy-FlyLogin $this.Tag 'Pw' } $c $true))
+    [void]$cm.Items.Add((New-MenuItem 'Passwort in die Sitzung eintippen' { Copy-FlyLogin $this.Tag 'Type' } $c $true))
     $ti.ContextMenu = $cm
     $cm.PlacementTarget = $ti
     $cm.IsOpen = $true
@@ -6640,6 +6962,9 @@ function Copy-FlyLogin {
         if (-not $l.User) { Show-SessionToast 'Kein Benutzername hinterlegt'; return }
         [System.Windows.Clipboard]::SetText([string]$l.User)
         Show-SessionToast "Benutzer kopiert: $($l.User)"
+    } elseif ($What -eq 'Type') {
+        if (-not $l.Password) { Show-SessionToast 'Kein Passwort hinterlegt'; return }
+        Send-SessionText $script:ActiveSession ([string]$l.Password) "Passwort ($($l.Label))"
     } else {
         if (-not $l.Password) { Show-SessionToast 'Kein Passwort hinterlegt'; return }
         Copy-Secret ([string]$l.Password) $null
@@ -6682,7 +7007,9 @@ function Initialize-PwFlyout {
         elseif ($e.Key -eq 'Up' -and $l.SelectedIndex -gt 0) { $l.SelectedIndex--; $l.ScrollIntoView($l.SelectedItem); $e.Handled = $true }
         elseif ($e.Key -eq 'Return' -and $l.SelectedItem) {
             $e.Handled = $true
-            $what = if ([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Shift) { 'User' } else { 'Pw' }
+            $mods = [System.Windows.Input.Keyboard]::Modifiers
+            $what = if ($mods -band [System.Windows.Input.ModifierKeys]::Control) { 'Type' }
+                    elseif ($mods -band [System.Windows.Input.ModifierKeys]::Shift) { 'User' } else { 'Pw' }
             Copy-FlyCred $l.SelectedItem.Tag $what
         }
     })
@@ -6744,6 +7071,7 @@ function New-PwItem {
     [System.Windows.Controls.Grid]::SetColumn($bp, 2)
     [void]$bp.Children.Add((New-PwButton 0xE77B 'Benutzer kopieren (Rechtsklick / Umschalt+Enter)' $e 'User'))
     [void]$bp.Children.Add((New-PwButton 0xE8C8 'Passwort kopieren (Klick / Enter)' $e 'Pw'))
+    [void]$bp.Children.Add((New-PwButton 0xE765 'Passwort in die Sitzung eintippen (Strg+Enter) – auch für Anmeldemasken' $e 'Type'))
     if ($e.Url -and $settings.CredLinks) { [void]$bp.Children.Add((New-PwButton 0xE8A7 "Link öffnen: $($e.Url)" $e 'Link')) }
     [void]$g.Children.Add($ic); [void]$g.Children.Add($tx); [void]$g.Children.Add($bp)
     $li.Content = $g
@@ -6794,7 +7122,7 @@ function Update-PwFlyout {
     }
     if ($lst.Items.Count) { $lst.SelectedIndex = 0 }
     $f.TxtPwInfo.Text = if ($n -ge $max) { "Erste $max Treffer – Suche verfeinern" }
-                        elseif ($n) { "$n Credentials · Klick/Enter = Passwort · Rechtsklick/Umschalt+Enter = Benutzer" }
+                        elseif ($n) { "$n Credentials · Klick/Enter = Passwort kopieren · Strg+Enter = eintippen · Rechtsklick/Umschalt+Enter = Benutzer" }
                         else { 'Keine Treffer' }
 }
 
@@ -6807,6 +7135,11 @@ function Copy-FlyCred {
             if (-not $e.Username) { Show-SessionToast 'Kein Benutzername hinterlegt'; return }
             [System.Windows.Clipboard]::SetText([string]$e.Username)
             Show-SessionToast "Benutzer kopiert: $($e.Username)"
+        }
+        'Type' {
+            $pw = ConvertTo-PlainText (Get-Prop $e.Source $e.PwProps)
+            if (-not $pw) { Show-SessionToast 'Kein Passwort gespeichert'; return }
+            Send-SessionText $script:ActiveSession $pw "Passwort '$($e.Name)'"
         }
         'Link' {
             $url = ConvertTo-WebUrl $e.Url
@@ -6826,6 +7159,161 @@ function Copy-FlyCred {
     }
 }
 
+# ---- Kontextmenüs im Stil der App (Menüs liegen außerhalb des Fensters und brauchen die Farben/Stile als Kopie)
+function Update-MenuResources {
+    param($Menu)
+    foreach ($k in @($window.Resources.Keys)) { $Menu.Resources[$k] = (Get-Base $window.Resources[$k]) }
+}
+function New-ThemedContextMenu {
+    $cm = New-Object System.Windows.Controls.ContextMenu
+    Update-MenuResources $cm
+    $cm.Add_Opened({ param($sender, $e) Update-MenuResources $sender })
+    return $cm
+}
+
+function New-IconMenuItem {
+    param([string]$Header, [int]$Glyph, [string]$Tag, [bool]$Enabled = $true, [string]$Gesture = '', [bool]$Checked = $false)
+    $mi = New-Object System.Windows.Controls.MenuItem
+    $mi.Header = $Header; $mi.Tag = $Tag; $mi.IsEnabled = $Enabled
+    if ($Gesture) { $mi.InputGestureText = $Gesture }
+    if ($Checked) { $mi.IsChecked = $true }
+    if ($Glyph) {
+        $ic = New-Object System.Windows.Controls.TextBlock
+        $ic.Text = [string][char]$Glyph; $ic.FontFamily = $script:IconFont; $ic.FontSize = 13
+        $mi.Icon = $ic
+    }
+    $mi.Add_Click({ param($sender, $e) Invoke-SessionAction ([string]$sender.Tag) })
+    return $mi
+}
+
+# ---- Sitzungsmenü (Knopf "Mehr" und Rechtsklick auf den Tab) – ähnlich wie in RDM
+function Show-SessionMenu {
+    param($s, $Target)
+    $on = $s.State -eq 'Connected'
+    $id = $s.Id
+    $cm = New-ThemedContextMenu
+    $items = @(
+        (New-IconMenuItem 'Neu verbinden' 0xE72C "$id|Reconnect")
+        (New-IconMenuItem 'Auflösung an Fenster anpassen' 0xE9A6 "$id|Fit" $true)
+        (New-IconMenuItem 'Bild skalieren (Smart Sizing)' 0xE71E "$id|Smart" $on '' ([bool]$s.SmartSized))
+        (New-IconMenuItem 'Vollbild' 0xE740 "$id|Full" $on 'Strg+Alt+Pause')
+        $null
+        (New-IconMenuItem 'Zwischenablage eintippen' 0xE765 "$id|TypeClip" $on)
+        (New-IconMenuItem 'Passwort der Sitzung eintippen' 0xE8D7 "$id|TypePw" ($on -and [bool]$s.Pw))
+        (New-IconMenuItem 'Strg+Alt+Entf senden' 0xE72E "$id|CAD" $on 'Strg+Alt+Ende')
+        $null
+        (New-IconMenuItem 'Host kopieren' 0xE8C8 "$id|CopyHost")
+        (New-IconMenuItem 'Benutzer kopieren' 0xE77B "$id|CopyUser" ([bool]$s.User))
+        (New-IconMenuItem 'Passwort kopieren' 0xE8D7 "$id|CopyPw" ([bool]$s.Pw))
+        $null
+        (New-IconMenuItem 'Sitzung duplizieren' 0xE8A9 "$id|Duplicate")
+        (New-IconMenuItem 'Im Remotedesktop-Fenster öffnen (mstsc)' 0xE8A7 "$id|Mstsc")
+        (New-IconMenuItem 'Trennen (Tab bleibt offen)' 0xE8CD "$id|Disconnect" ($s.State -in 'Connected', 'Connecting'))
+        $null
+        (New-IconMenuItem 'Tab schließen' 0xE711 "$id|Close" $true 'Mittelklick')
+        (New-IconMenuItem 'Andere Tabs schließen' 0xE8E6 "$id|CloseOthers" ($script:Sessions.Count -gt 1))
+    )
+    foreach ($it in $items) { if ($null -eq $it) { [void]$cm.Items.Add((New-Object System.Windows.Controls.Separator)) } else { [void]$cm.Items.Add($it) } }
+    $cm.PlacementTarget = $Target
+    $cm.Placement = 'Bottom'
+    $cm.IsOpen = $true
+}
+
+function Invoke-SessionAction {
+    param([string]$Tag)
+    $parts = $Tag -split '\|', 2
+    $s = Get-Session $parts[0]
+    if (-not $s -or $parts.Count -lt 2) { return }
+    switch ($parts[1]) {
+        'Reconnect' { Restart-RdpSession $s }
+        'Fit' { Repair-SessionSize $s }
+        'Smart' { Set-SessionSmartSizing $s (-not $s.SmartSized) }
+        'Full' { if ($s.State -eq 'Connected') { [void](Set-Ax $s.Ax.Ocx 'FullScreen' $true) } }
+        'TypeClip' {
+            $t = ''
+            try { if ([System.Windows.Clipboard]::ContainsText()) { $t = [System.Windows.Clipboard]::GetText() } } catch { }
+            Send-SessionText $s $t 'Zwischenablage'
+        }
+        'TypePw' { Send-SessionText $s $s.Pw 'Passwort' }
+        'CAD' { Send-SessionCad $s }
+        'CopyHost' { [System.Windows.Clipboard]::SetText([string]$s.HostName); Show-SessionToast "Host kopiert: $($s.HostName)" }
+        'CopyUser' { if ($s.User) { [System.Windows.Clipboard]::SetText([string]$s.User); Show-SessionToast "Benutzer kopiert: $($s.User)" } }
+        'CopyPw' { if ($s.Pw) { Copy-Secret ([string]$s.Pw) $null; Show-SessionToast "Passwort kopiert – wird in ${ClipboardClearSeconds} s geleert" } }
+        'Duplicate' { try { Open-RdpSession $s.Conn $s.Login } catch { Show-Error $_.Exception.Message } }
+        'Mstsc' {
+            $c = $s.Conn; $l = $s.Login
+            Close-RdpSession $s
+            try { Start-Rdp $c $l -External } catch { Show-Error $_.Exception.Message }
+        }
+        'Disconnect' {
+            $s.Pending = ''
+            try { [void][RoyalLauncher.Com]::Call($s.Ax.Ocx, 'Disconnect') } catch { }
+        }
+        'Close' { Close-RdpSession $s }
+        'CloseOthers' { foreach ($x in @($script:Sessions.ToArray())) { if ($x.Id -ne $s.Id) { Close-RdpSession $x } }; Select-Session $s }
+    }
+}
+
+# Auflösung sofort an die Fenstergröße anpassen; kann der Server das nicht live, wird mit der neuen Größe neu verbunden
+function Repair-SessionSize {
+    param($s)
+    if ($s.State -ne 'Connected') { Restart-RdpSession $s; return }
+    if ($s.SmartSized) { Set-SessionSmartSizing $s $false -Quiet }
+    $z = Get-SessionPixelSize
+    try {
+        try { $s.Ax.SetResolution($z.W, $z.H, $z.Scale) } catch { $s.Ax.SetResolution($z.W, $z.H, 100) }
+        $s.SizeKey = "$($z.W)x$($z.H)@$($z.Scale)"
+        Show-SessionToast "Auflösung angepasst: $($z.W) × $($z.H)"
+    } catch {
+        Show-SessionToast 'Live-Anpassung nicht möglich – verbinde mit neuer Größe neu'
+        Restart-RdpSession $s
+    }
+}
+
+function Set-SessionSmartSizing {
+    param($s, [bool]$On, [switch]$Quiet)
+    if (Set-Ax $s.Adv 'SmartSizing' $On) {
+        $s.SmartSized = $On
+        if (-not $Quiet) { Show-SessionToast $(if ($On) { 'Bild wird an das Fenster skaliert' } else { 'Skalierung aus – Auflösung folgt dem Fenster' }) }
+        if (-not $On) { $s.SizeKey = ''; $s.ResizeAt = [DateTime]::Now }
+    }
+}
+
+# Sitzung nach vorne holen und Tastaturfokus hineingeben (Voraussetzung für Eintippen / Strg+Alt+Entf)
+function Enter-SessionInput {
+    param($s)
+    if (-not $s -or $s.State -ne 'Connected') { Show-SessionToast 'Keine verbundene Sitzung'; return $false }
+    Hide-Flyouts -Instant
+    if (-not $script:ActiveSession -or $script:ActiveSession.Id -ne $s.Id) { Select-Session $s }
+    [void]$window.Activate()
+    try { [void]$s.Ax.Focus() } catch { }
+    return $true
+}
+
+function Send-SessionText {
+    param($s, [string]$Text, [string]$What)
+    if (-not $Text) { Show-SessionToast "$What ist leer"; return }
+    if ([RoyalLauncher.KeyTyper]::Busy) { Show-SessionToast 'Es wird noch getippt …'; return }
+    if ($Text.Length -gt 2000) {
+        $r = [System.Windows.MessageBox]::Show("$($Text.Length) Zeichen als Tastatureingabe senden? Das kann eine Weile dauern.", 'RoyalLauncher', 'YesNo', 'Question')
+        if ("$r" -ne 'Yes') { return }
+    }
+    if (-not (Enter-SessionInput $s)) { return }
+    $delay = [int]$settings.TypeDelayMs
+    if ($delay -lt 1 -or $delay -gt 500) { $delay = 15 }
+    if ([RoyalLauncher.KeyTyper]::TypeAsync($Text, 450, $delay)) {
+        Show-SessionToast "$What wird eingetippt …"
+        Write-Log "Eintippen in Sitzung '$($s.Title)': $What ($($Text.Length) Zeichen)"
+    }
+}
+
+function Send-SessionCad {
+    param($s)
+    if (-not (Enter-SessionInput $s)) { return }
+    [RoyalLauncher.KeyTyper]::CtrlAltEndAsync(350)
+    Show-SessionToast 'Strg+Alt+Entf gesendet'
+}
+
 # ---- Ereignisse der Sitzungsoberfläche
 $ui.TabHome.Add_MouseLeftButtonUp({ Select-Session $null })
 $ui.TabHome.Add_MouseEnter({ if ($script:ActiveSession) { $ui.TabHome.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'Hover') } })
@@ -6834,6 +7322,10 @@ $ui.BtnSessConns.Add_Click({ Show-Flyout 'L' })
 $ui.BtnSessPw.Add_Click({ Show-Flyout 'R' })
 $ui.BtnSessClose.Add_Click({ if ($script:ActiveSession) { Close-RdpSession $script:ActiveSession } })
 $ui.BtnSessReconnect.Add_Click({ if ($script:ActiveSession) { Restart-RdpSession $script:ActiveSession } })
+$ui.BtnSessFit.Add_Click({ if ($script:ActiveSession) { Repair-SessionSize $script:ActiveSession } })
+$ui.BtnSessType.Add_Click({ if ($script:ActiveSession) { Invoke-SessionAction "$($script:ActiveSession.Id)|TypeClip" } })
+$ui.BtnSessMore.Add_Click({ if ($script:ActiveSession) { Show-SessionMenu $script:ActiveSession $ui.BtnSessMore } })
+$ui.BtnSessNew.Add_Click({ if ($script:ActiveSession) { Show-Flyout 'L' } else { Select-Session $null; $ui.TxtSearch.Focus() | Out-Null } })
 $ui.BtnSessFull.Add_Click({
     $s = $script:ActiveSession
     if ($s -and $s.State -eq 'Connected') { [void](Set-Ax $s.Ax.Ocx 'FullScreen' $true) }
@@ -7036,7 +7528,7 @@ $ui.BtnMainAdmin.Add_Click({ Show-MainAdminDialog })
 $ui.BtnFavToggle.Add_Click({ Toggle-CurrentFavorite })
 $ui.BtnSideFav.Add_Click({ Toggle-CurrentFavorite; Update-DocsSidebar })
 $ui.BtnSideRefresh.Add_Click({ Update-CurrentDocument })
-$ui.CardDocs.ContextMenu = New-Object System.Windows.Controls.ContextMenu
+$ui.CardDocs.ContextMenu = New-ThemedContextMenu
 $ui.CardDocs.Add_ContextMenuOpening({ param($s, $e) Build-DocsContextMenu $e })
 $ui.BtnViewRoyal.Add_Click({ if ($settings.ConnView -ne 'Royal') { [void]$window.Dispatcher.BeginInvoke([action] { Set-ConnView 'Royal' }) } })
 $ui.BtnViewCustom.Add_Click({ if ($settings.ConnView -ne 'Custom') { [void]$window.Dispatcher.BeginInvoke([action] { Set-ConnView 'Custom' }) } })
@@ -7085,7 +7577,7 @@ $ui.LstTiles.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEv
         Toggle-ConnFav @($b.DataContext.Id); $e.Handled = $true
     }
 })
-$ui.LstTiles.ContextMenu = New-Object System.Windows.Controls.ContextMenu
+$ui.LstTiles.ContextMenu = New-ThemedContextMenu
 $ui.LstTiles.Add_ContextMenuOpening({ param($s, $e) Build-GridContextMenu $ui.LstTiles; if ($ui.LstTiles.ContextMenu.Items.Count -eq 0) { $e.Handled = $true } })
 $ui.LstTiles.Add_PreviewMouseLeftButtonDown({
     param($s, $e)
@@ -7100,9 +7592,9 @@ $ui.LstTiles.Add_PreviewMouseLeftButtonDown({
 })
 $ui.LstTiles.Add_PreviewMouseMove({ param($s, $e) Start-DragIfMoved $ui.LstTiles $e })
 
-$ui.TreeFolders.ContextMenu = New-Object System.Windows.Controls.ContextMenu
+$ui.TreeFolders.ContextMenu = New-ThemedContextMenu
 $ui.TreeFolders.Add_ContextMenuOpening({ param($s, $e) Build-TreeContextMenu; if ($ui.TreeFolders.ContextMenu.Items.Count -eq 0) { $e.Handled = $true } })
-$ui.GridConn.ContextMenu = New-Object System.Windows.Controls.ContextMenu
+$ui.GridConn.ContextMenu = New-ThemedContextMenu
 $ui.GridConn.Add_ContextMenuOpening({ param($s, $e) Build-GridContextMenu $ui.GridConn; if ($ui.GridConn.ContextMenu.Items.Count -eq 0) { $e.Handled = $true } })
 
 # Drag & Drop: Verbindungen/Gruppen im Baum, Zeilen aus der Liste auf Gruppen ziehen
@@ -7267,4 +7759,10 @@ try {
 $window.Add_ContentRendered({
     if ($settings.AutoLoadFavs -and (Get-Favorites).Count) { [void]$window.Dispatcher.BeginInvoke([action] { Request-LoadAllFavorites }) }
 })
+# C#-Teil laden (schneller Dokument-Index, RDP-Sitzungen, Eintippen)
+try {
+    Initialize-RdpHost
+    $script:FastProp = [RoyalLauncher.Fast]
+    $script:FastMissing = [RoyalLauncher.Fast]::Missing
+} catch { Write-Log "C#-Teil nicht geladen (langsamerer Index): $($_.Exception.Message)" }
 [void]$window.ShowDialog()

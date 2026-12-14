@@ -11,6 +11,7 @@ Fertige Versionen liegen unter **Releases** als ZIP:
 | Inhalt | Zweck |
 |---|---|
 | `RoyalLauncher.exe` | das Programm |
+| `RoyalLauncher.Native.dll` | fertig kompilierte Hilfsfunktionen (RDP-Tabs, schneller Index, Eintippen) – bitte mitkopieren |
 | `RoyalLauncher.exe.config` | erlaubt das Laden der mitgelieferten DLLs auch aus einem heruntergeladenen ZIP – bitte mitkopieren |
 | `Modules\` | Royal-PowerShell-Module – damit muss auf dem PC nichts installiert werden |
 | `wartung\`, `WebView2\` | Wartungstool und eingebetteter Edge für das Wartungsfenster |
@@ -24,13 +25,15 @@ Da die EXE nicht signiert ist, kann Windows SmartScreen beim ersten Start warnen
 
 ## Sitzungen im Launcher (ab 2.0)
 
-RDP-Verbindungen öffnen als **Tabs im RoyalLauncher** – ähnlich wie in Royal TS oder Remote Desktop Manager. Mehrere Sitzungen laufen parallel, der Tab **Start** führt jederzeit zurück zur gewohnten Startseite zum Suchen und Kopieren.
+RDP-Verbindungen öffnen als **Tabs im RoyalLauncher** – ähnlich wie in Royal TS oder Remote Desktop Manager. Mehrere Sitzungen laufen parallel (*+* in der Tab-Leiste öffnet weitere), der Tab **Start** führt jederzeit zurück zur gewohnten Startseite zum Suchen und Kopieren.
 
 - **Links – Verbindungen:** Knopf *Verbindungen* oder Maus an den linken Rand. Zeigt die Ordnerstruktur des Royal-Dokuments der Sitzung (der Ordner der aktuellen Verbindung ist aufgeklappt), mit Suche und Auswahl anderer geladener Dokumente. Klick verbindet (RDP als neuer Tab, SSH/Web wie bisher), Rechtsklick: Konto wählen, Host/Benutzer/Passwort kopieren.
 - **Rechts – Passwörter:** Knopf *Passwörter* oder Maus an den rechten Rand. Suche im Kundenordner, im ganzen Dokument oder in allen Kunden. Klick/Enter kopiert das Passwort (wird nach der eingestellten Zeit geleert), Rechtsklick/Umschalt+Enter den Benutzer. Die Zwischenablage wird in die Sitzung übertragen.
 - Beide Panels legen sich über die Sitzung und verschwinden nach der Auswahl, mit Esc oder beim Klick in die Sitzung.
 - Leiste oben: Neu verbinden, Vollbild (zurück über die Verbindungsleiste oder `Strg+Alt+Pause`), Trennen. Tab schließen auch per Mittelklick.
 - Ohne gespeichertes Passwort fragt der Launcher Benutzer und Passwort für die Sitzung ab (nicht gespeichert).
+- **Sitzungsmenü** (Knopf *…* oder Rechtsklick auf den Tab): neu verbinden, Auflösung anpassen, Bild skalieren, Strg+Alt+Entf, Sitzung duplizieren, in mstsc öffnen, trennen, andere Tabs schließen. Stimmt die Größe nicht, hilft der Knopf *Auflösung anpassen* neben *Neu verbinden*.
+- **Eintippen** (Tastatur-Symbol): sendet den Text der Zwischenablage als Tastatureingabe – praktisch für Windows-Anmeldemasken, in die man nicht einfügen kann. Im Passwort-Panel tippt der Tastatur-Knopf bzw. `Strg+Enter` das Passwort direkt ein.
 - Wer lieber das normale Remotedesktop-Fenster nutzt: Haken *Im Launcher öffnen (Tabs)* bei den RDP-Optionen entfernen.
 
 Verwendet das in Windows enthaltene Remotedesktop-Steuerelement (`mstscax.dll`); ist es nicht verfügbar, startet automatisch `mstsc`.

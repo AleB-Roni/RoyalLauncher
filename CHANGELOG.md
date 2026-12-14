@@ -1,6 +1,14 @@
 # Änderungen
 
-## 2.0.0 (in Arbeit)
+## 2.1.0
+- Sitzungsmenü wie in RDM (Knopf „…“ oder Rechtsklick auf den Tab): neu verbinden, Auflösung an das Fenster anpassen (notfalls automatisch neu verbinden), Bild skalieren (Smart Sizing), Vollbild, Strg+Alt+Entf senden, Host/Benutzer/Passwort kopieren, Sitzung duplizieren, im Remotedesktop-Fenster öffnen, trennen, andere Tabs schließen
+- Eintippen: Zwischenablage oder Passwort als simulierte Tastatureingabe in die Sitzung senden – funktioniert auch in Windows-Anmeldemasken (Knopf mit Tastatur-Symbol, im Passwort-Panel Tastatur-Knopf oder Strg+Enter)
+- „+“ in der Tab-Leiste öffnet die Verbindungsliste
+- Modernere Oberfläche: neue Farbpalette (hell/dunkel), Knöpfe mit weichen Hover- und Klick-Animationen, Schalter statt Häkchen, abgerundete Kontextmenüs mit Symbolen
+- Schneller: Eigenschaften der Royal-Objekte werden beim Indizieren über C# gelesen; der C#-Teil liegt fertig kompiliert bei (RoyalLauncher.Native.dll) statt beim Start übersetzt zu werden
+- Fix: Absturz beim Öffnen der Verbindungsliste, wenn nur ein Royal-Dokument geladen ist
+
+## 2.0.0
 - RDP-Verbindungen öffnen als Tabs direkt im RoyalLauncher (eingebettetes Remotedesktop-Steuerelement wie in Royal TS / RDM), mehrere Sitzungen gleichzeitig
 - Während einer Sitzung: links aufklappbare Verbindungsliste des Kunden (Royal-Ordnerstruktur, Suche, Klick verbindet), rechts Passwortsuche (Kundenordner, Dokument oder alle Kunden; Klick kopiert das Passwort) – beide überlagern die Sitzung und verschwinden nach der Auswahl
 - Aufklappen über die Knöpfe in der Sitzungsleiste oder die Ränder links/rechts

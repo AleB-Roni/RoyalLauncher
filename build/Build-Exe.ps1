@@ -86,8 +86,11 @@ $srcText = [IO.File]::ReadAllText($src)
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, WindowsFormsIntegration
 $m = [regex]::Match($srcText, '(?s)\$script:RdpHostCode = @"\r?\n(.*?)\r?\n"@')
 if (-not $m.Success) { throw 'C#-Teil (RdpHostCode) nicht gefunden.' }
-Add-Type -TypeDefinition $m.Groups[1].Value -ReferencedAssemblies System.Windows.Forms, System.Drawing
-Write-Host 'C#-Teil (RDP-Sitzungen) kompiliert.' -ForegroundColor Green
+# einmal in eine Datei kompilieren (wird später als RoyalLauncher.Native.dll mitgeliefert)
+$nativeTmp = Join-Path ([IO.Path]::GetTempPath()) ("rl_native_" + [guid]::NewGuid().ToString('N') + '.dll')
+Add-Type -TypeDefinition $m.Groups[1].Value -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputAssembly $nativeTmp -OutputType Library
+if (-not (Test-Path -LiteralPath $nativeTmp)) { throw 'C#-Teil wurde nicht kompiliert.' }
+Write-Host 'C#-Teil (RDP-Sitzungen, Index, Eintippen) kompiliert.' -ForegroundColor Green
 if ([Threading.Thread]::CurrentThread.ApartmentState -eq 'STA') {
     $xamlBlocks = New-Object System.Collections.Generic.List[string]
     foreach ($x in [regex]::Matches($srcText, "(?s)@'\r?\n(\s*<.*?)\r?\n'@")) {
@@ -163,6 +166,15 @@ try {
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+# --- C#-Teil fertig kompiliert mitliefern (schnellerer Start); die Hash-Datei stellt sicher, dass DLL und EXE zusammenpassen
+$nativeDll = Join-Path $OutDir 'RoyalLauncher.Native.dll'
+Copy-Item -LiteralPath $nativeTmp -Destination $nativeDll -Force
+Remove-Item -LiteralPath $nativeTmp -Force -ErrorAction SilentlyContinue
+$sha = [Security.Cryptography.SHA256]::Create()
+$nativeHash = (($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($m.Groups[1].Value -replace "`r", ''))) | ForEach-Object { $_.ToString('x2') }) -join '')
+[IO.File]::WriteAllText("$nativeDll.sha256", $nativeHash)
+Write-Host "RoyalLauncher.Native.dll erstellt." -ForegroundColor Green
 
 # --- Wartungsfenster: Wartungstool + WebView2
 Install-WebView2 (Join-Path $OutDir 'WebView2')
