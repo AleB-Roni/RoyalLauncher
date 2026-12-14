@@ -22,6 +22,19 @@ Beim Start entfernt RoyalLauncher die Windows-Markierung „aus dem Internet her
 
 Da die EXE nicht signiert ist, kann Windows SmartScreen beim ersten Start warnen → *Weitere Informationen* → *Trotzdem ausführen*. Manche Virenscanner melden mit PS2EXE gebaute Programme fälschlich; dann alternativ `Start-RoyalLauncher.cmd` aus dem Quellcode nutzen.
 
+## Sitzungen im Launcher (ab 2.0)
+
+RDP-Verbindungen öffnen als **Tabs im RoyalLauncher** – ähnlich wie in Royal TS oder Remote Desktop Manager. Mehrere Sitzungen laufen parallel, der Tab **Start** führt jederzeit zurück zur gewohnten Startseite zum Suchen und Kopieren.
+
+- **Links – Verbindungen:** Knopf *Verbindungen* oder Maus an den linken Rand. Zeigt die Ordnerstruktur des Royal-Dokuments der Sitzung (der Ordner der aktuellen Verbindung ist aufgeklappt), mit Suche und Auswahl anderer geladener Dokumente. Klick verbindet (RDP als neuer Tab, SSH/Web wie bisher), Rechtsklick: Konto wählen, Host/Benutzer/Passwort kopieren.
+- **Rechts – Passwörter:** Knopf *Passwörter* oder Maus an den rechten Rand. Suche im Kundenordner, im ganzen Dokument oder in allen Kunden. Klick/Enter kopiert das Passwort (wird nach der eingestellten Zeit geleert), Rechtsklick/Umschalt+Enter den Benutzer. Die Zwischenablage wird in die Sitzung übertragen.
+- Beide Panels legen sich über die Sitzung und verschwinden nach der Auswahl, mit Esc oder beim Klick in die Sitzung.
+- Leiste oben: Neu verbinden, Vollbild (zurück über die Verbindungsleiste oder `Strg+Alt+Pause`), Trennen. Tab schließen auch per Mittelklick.
+- Ohne gespeichertes Passwort fragt der Launcher Benutzer und Passwort für die Sitzung ab (nicht gespeichert).
+- Wer lieber das normale Remotedesktop-Fenster nutzt: Haken *Im Launcher öffnen (Tabs)* bei den RDP-Optionen entfernen.
+
+Verwendet das in Windows enthaltene Remotedesktop-Steuerelement (`mstscax.dll`); ist es nicht verfügbar, startet automatisch `mstsc`.
+
 ## Wartung
 
 Der Knopf **Wartung** oben rechts (oder `Strg+M`) öffnet das Wartungstool in einem eigenen Fenster des Launchers.

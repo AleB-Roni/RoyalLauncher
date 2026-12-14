@@ -81,6 +81,37 @@ if ($errors) {
     throw 'Syntaxfehler in src\RoyalLauncher.ps1 – Build abgebrochen.'
 }
 
+# --- Oberfläche (XAML) und C#-Teil der RDP-Sitzungen vorab prüfen – Fehler fallen sonst erst beim Start auf
+$srcText = [IO.File]::ReadAllText($src)
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, WindowsFormsIntegration
+$m = [regex]::Match($srcText, '(?s)\$script:RdpHostCode = @"\r?\n(.*?)\r?\n"@')
+if (-not $m.Success) { throw 'C#-Teil (RdpHostCode) nicht gefunden.' }
+Add-Type -TypeDefinition $m.Groups[1].Value -ReferencedAssemblies System.Windows.Forms, System.Drawing
+Write-Host 'C#-Teil (RDP-Sitzungen) kompiliert.' -ForegroundColor Green
+if ([Threading.Thread]::CurrentThread.ApartmentState -eq 'STA') {
+    $xamlBlocks = New-Object System.Collections.Generic.List[string]
+    foreach ($x in [regex]::Matches($srcText, "(?s)@'\r?\n(\s*<.*?)\r?\n'@")) {
+        if ($x.Groups[1].Value -match 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"') { $xamlBlocks.Add($x.Groups[1].Value) }
+    }
+    # Seitenpanels: Rahmen aus Get-FlyoutXaml + Inhalt
+    $frame = [regex]::Match($srcText, '(?s)function Get-FlyoutXaml \{.*?return @"\r?\n(.*?)\r?\n"@').Groups[1].Value
+    foreach ($n in 'FlyConnInner', 'FlyPwInner') {
+        $inner = [regex]::Match($srcText, "(?s)\`$script:$n = @'\r?\n(.*?)\r?\n'@").Groups[1].Value
+        if (-not $frame -or -not $inner) { throw "XAML für $n nicht gefunden." }
+        $xamlBlocks.Add($frame.Replace('$align', 'Left').Replace('$margin', '0').Replace('$bt', '0').Replace('$Inner', $inner))
+    }
+    foreach ($xb in $xamlBlocks) {
+        try { [void][Windows.Markup.XamlReader]::Parse($xb) }
+        catch {
+            $first = ($xb -split "`n" | Where-Object { $_ -match 'x:Name|<Window|<Border|<Grid' } | Select-Object -First 1)
+            throw "XAML-Fehler: $($_.Exception.Message)`nBlock: $first"
+        }
+    }
+    Write-Host "XAML geprüft ($($xamlBlocks.Count) Blöcke)." -ForegroundColor Green
+} else {
+    Write-Host 'Hinweis: XAML-Prüfung übersprungen (kein STA-Thread).' -ForegroundColor Yellow
+}
+
 # --- PS2EXE bereitstellen
 if (-not (Get-Module -ListAvailable -Name ps2exe)) {
     Write-Host 'Installiere PS2EXE ...' -ForegroundColor Cyan

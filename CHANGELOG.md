@@ -1,5 +1,15 @@
 # Änderungen
 
+## 2.0.0 (in Arbeit)
+- RDP-Verbindungen öffnen als Tabs direkt im RoyalLauncher (eingebettetes Remotedesktop-Steuerelement wie in Royal TS / RDM), mehrere Sitzungen gleichzeitig
+- Während einer Sitzung: links aufklappbare Verbindungsliste des Kunden (Royal-Ordnerstruktur, Suche, Klick verbindet), rechts Passwortsuche (Kundenordner, Dokument oder alle Kunden; Klick kopiert das Passwort) – beide überlagern die Sitzung und verschwinden nach der Auswahl
+- Aufklappen über die Knöpfe in der Sitzungsleiste oder die Ränder links/rechts
+- Weiche Animationen für Tabs, Seitenpanels und Rückmeldungen
+- Tab-Leiste mit „Start“: Die bisherige Startseite (Suchen, Kopieren, Verbinden) bleibt jederzeit erreichbar und ist ohne laufende Sitzung unverändert
+- Getrennte Sitzungen zeigen den Grund und bieten „Neu verbinden“, „Tab schließen“ oder „Mit mstsc öffnen“; Auflösung passt sich der Fenstergröße an
+- Schalter „Im Launcher öffnen (Tabs)“ bei den RDP-Optionen; ausgeschaltet wird wie bisher mstsc gestartet
+- Build prüft zusätzlich die Oberfläche (XAML) und den C#-Teil der Sitzungen
+
 ## 1.7.0
 - GitHub-Projekt mit automatischem EXE-Build (GitHub Actions + PS2EXE), Releases per Versions-Tag
 - Server-Dokumente liegen nie unverschlüsselt auf dem PC: EFS-verschlüsselter Arbeitsordner, Überschreiben vor dem Löschen, Aufräumen beim Start

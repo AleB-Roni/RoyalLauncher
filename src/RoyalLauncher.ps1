@@ -137,7 +137,7 @@ $settingsFile = Join-Path $settingsDir 'settings.json'
 $settings = [pscustomobject]@{
     RoyalServer = ''; Port = 54899; UseSSL = $true; DestinationHost = ''; UserName = ''; DocumentId = ''
     Theme = 'System'; Zoom = 1.0; MouseLeft = 'User'; MouseRight = 'Password'; Hotkeys = $null
-    MouseLeftConn = 'Connect'; RdpFullscreen = $true; RdpMultimon = $false; RdpAutoLogin = $true
+    MouseLeftConn = 'Connect'; RdpEmbedded = $true; RdpFullscreen = $true; RdpMultimon = $false; RdpAutoLogin = $true
     RdpCredSeconds = 45; SshClient = 'Auto'; WebCopyPassword = $true; LastTab = 'Conn'
     CredLinks = $true; CredLinkCopyPassword = $true
     MainAdmins = $null; DefaultLogin = 'Main'; AskLoginOnConnect = $false
@@ -1232,7 +1232,36 @@ function Build-Index {
     </Style>
   </Window.Resources>
 
-  <Grid x:Name="RootGrid">
+  <Grid x:Name="ShellGrid">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <!-- Sitzungs-Tabs (nur sichtbar, solange mindestens eine Sitzung läuft) -->
+    <Border x:Name="SessBar" Visibility="Collapsed" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}"
+            BorderThickness="0,0,0,1" Padding="8,6,8,6">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Border x:Name="TabHome" CornerRadius="7" Padding="12,6" Margin="0,0,8,0" Cursor="Hand" Background="Transparent"
+                ToolTip="Startseite: suchen, kopieren, verbinden">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="TxtTabHomeIc" Text="&#xE80F;" Style="{StaticResource Icon}" Margin="0,0,8,0"/>
+            <TextBlock x:Name="TxtTabHome" Text="Start" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Border>
+        <ScrollViewer Grid.Column="1" x:Name="SvSessTabs" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="PnlSessTabs" Orientation="Horizontal"/>
+        </ScrollViewer>
+        <TextBlock Grid.Column="2" x:Name="TxtSessCount" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="10,0,4,0"/>
+      </Grid>
+    </Border>
+
+  <Grid x:Name="RootGrid" Grid.Row="1">
     <Grid.LayoutTransform>
       <ScaleTransform x:Name="ZoomTransform" ScaleX="1" ScaleY="1"/>
     </Grid.LayoutTransform>
@@ -1774,6 +1803,8 @@ function Build-Index {
                     </StackPanel>
                   </Button>
                   <StackPanel x:Name="PnlRdpOpts" Margin="2,0,0,10">
+                    <CheckBox x:Name="ChkRdpEmbed" Content="Im Launcher öffnen (Tabs)" Margin="0,0,0,6"
+                              ToolTip="RDP-Sitzungen als Tabs im RoyalLauncher – mit Verbindungsliste links und Passwortsuche rechts"/>
                     <CheckBox x:Name="ChkRdpFull" Content="Vollbild" Margin="0,0,0,6"/>
                     <CheckBox x:Name="ChkRdpMulti" Content="Alle Monitore verwenden" Margin="0,0,0,6"/>
                     <CheckBox x:Name="ChkRdpAdmin" Content="Admin-Sitzung (/admin)" Margin="0"/>
@@ -1908,6 +1939,73 @@ function Build-Index {
       </StackPanel>
     </Border>
   </Grid>
+
+    <!-- Laufende Sitzung: Werkzeugleiste, eingebettetes RDP, Ränder zum Aufklappen der Seitenpanels -->
+    <Grid x:Name="SessArea" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource Bg}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="8,4">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <Button x:Name="BtnSessConns" Style="{StaticResource Ghost}" ToolTip="Alle Verbindungen des Kunden (Maus an den linken Rand)">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE700;" Style="{StaticResource Icon}" Margin="0,0,8,0"/>
+              <TextBlock Text="Verbindungen" FontWeight="SemiBold"/>
+            </StackPanel>
+          </Button>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,12,0">
+            <Ellipse x:Name="DotSess" Width="8" Height="8" Fill="#9CA3AF" Margin="0,0,9,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="TxtSessTitle" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
+            <TextBlock x:Name="TxtSessSub" Foreground="{DynamicResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12"
+                       TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+          <Border Grid.Column="2" x:Name="BrdSessToast" Background="{DynamicResource ToastBg}" CornerRadius="6" Padding="12,5" Margin="0,0,10,0"
+                  Opacity="0" IsHitTestVisible="False" VerticalAlignment="Center">
+            <Border.RenderTransform><TranslateTransform x:Name="SessToastShift"/></Border.RenderTransform>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="12" Foreground="#4ADE80" Margin="0,0,8,0"/>
+              <TextBlock x:Name="TxtSessToast" Foreground="{DynamicResource ToastText}" FontSize="12"/>
+            </StackPanel>
+          </Border>
+          <StackPanel Grid.Column="3" Orientation="Horizontal">
+            <Button x:Name="BtnSessReconnect" Style="{StaticResource Ghost}" ToolTip="Neu verbinden">
+              <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}"/>
+            </Button>
+            <Button x:Name="BtnSessFull" Style="{StaticResource Ghost}" ToolTip="Vollbild (zurück mit der Verbindungsleiste oder Strg+Alt+Pause)">
+              <TextBlock Text="&#xE740;" Style="{StaticResource Icon}"/>
+            </Button>
+            <Button x:Name="BtnSessClose" Style="{StaticResource Ghost}" ToolTip="Sitzung trennen und Tab schließen">
+              <TextBlock Text="&#xE711;" Style="{StaticResource Icon}"/>
+            </Button>
+            <Border Width="1" Background="{DynamicResource Line}" Margin="6,6"/>
+            <Button x:Name="BtnSessPw" Style="{StaticResource Ghost}" ToolTip="Passwörter suchen (Maus an den rechten Rand)">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE8D7;" Style="{StaticResource Icon}" Foreground="{DynamicResource KeyIcon}" Margin="0,0,8,0"/>
+                <TextBlock Text="Passwörter" FontWeight="SemiBold"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Grid Grid.Row="1">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="7"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="7"/>
+        </Grid.ColumnDefinitions>
+        <Border x:Name="EdgeL" Background="{DynamicResource Line}" Cursor="Hand" ToolTip="Verbindungen"/>
+        <Grid Grid.Column="1" x:Name="SessHosts" Background="#0B0D12" ClipToBounds="True"/>
+        <Border Grid.Column="2" x:Name="EdgeR" Background="{DynamicResource Line}" Cursor="Hand" ToolTip="Passwörter"/>
+      </Grid>
+    </Grid>
+  </Grid>
 </Window>
 '@
 
@@ -1965,6 +2063,8 @@ $script:ToastTimer.Interval = [TimeSpan]::FromSeconds(2.2)
 $script:ToastTimer.Add_Tick({ $script:ToastTimer.Stop(); $ui.BrdToast.Visibility = 'Collapsed' })
 function Show-Toast {
     param([string]$Text)
+    # Während einer Sitzung liegt die Startseite verdeckt – Rückmeldung dann in der Sitzungsleiste
+    if ($script:ActiveSession) { Show-SessionToast $Text; return }
     $ui.TxtToast.Text = $Text
     $ui.BrdToast.Visibility = 'Visible'
     $script:ToastTimer.Stop(); $script:ToastTimer.Start()
@@ -2669,8 +2769,16 @@ function Get-DefaultLogin {
 }
 
 function Start-Rdp {
-    param($c, $login)
+    param($c, $login, [switch]$External)
     if (-not $c.Host) { throw 'Kein Host hinterlegt.' }
+    # Standard: als Tab im Launcher (eingebettetes RDP); sonst bzw. als Rückfall das normale Remotedesktop-Fenster
+    if (-not $External -and $settings.RdpEmbedded) {
+        try { Open-RdpSession $c $login; return }
+        catch {
+            Write-Log "RDP im Launcher nicht möglich – mstsc wird verwendet: $($_.Exception.Message)"
+            Show-Toast 'RDP im Launcher nicht möglich – öffne Remotedesktop-Fenster'
+        }
+    }
     $hp = Split-HostPort $c.Host $c.Port
     $hostName = $hp[0]; $port = [int]$hp[1]
     $address = if ($port -gt 0 -and $port -ne 3389) { "${hostName}:$port" } else { $hostName }
@@ -5383,6 +5491,1377 @@ function Show-WartungWindow {
     Write-Log 'Wartungsfenster geöffnet'
 }
 
+# ================================================================ Sitzungen im Launcher (eingebettetes RDP, Tabs, Seitenpanels)
+# RDP-Verbindungen laufen als Tabs im Hauptfenster (Microsoft-Remotedesktop-ActiveX, mstscax.dll – wie in Royal TS / RDM).
+# Links klappt ein Panel mit allen Verbindungen des Kunden auf, rechts eine Passwortsuche. Beide überlagern die Sitzung
+# als eigene, transparente Fenster (WPF-Inhalte können ein RDP-Fenster sonst nicht überdecken) und verschwinden nach der Auswahl.
+# Ohne laufende Sitzung sieht der Launcher aus wie bisher.
+$script:Sessions = New-Object System.Collections.ArrayList
+$script:ActiveSession = $null
+$script:SessSeq = 0
+$script:RdpClsid = $null
+$script:Fly = @{}
+$script:FlyScope = ''
+$script:FlyScopeManual = $false
+
+# C#-Teil: AxHost für das RDP-Steuerelement, Ereignisse (getrennt/angemeldet) und Hilfen für späte Bindung (IDispatch)
+$script:RdpHostCode = @"
+using System;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace RoyalLauncher {
+    [ComImport, Guid("C1E6743A-41C1-4A74-832A-0DD06C1C7A0E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IMsTscNonScriptable {
+        void SetClearTextPassword([MarshalAs(UnmanagedType.BStr)] string password);
+    }
+
+    [ComImport, Guid("336D5562-EFA8-482E-8CB3-C5C0FC7A7DB6"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+    public interface IMsTscAxEvents {
+        [DispId(1)] void OnConnecting();
+        [DispId(2)] void OnConnected();
+        [DispId(3)] void OnLoginComplete();
+        [DispId(4)] void OnDisconnected(int discReason);
+    }
+
+    [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
+    public class RdpEvents : IMsTscAxEvents {
+        public RdpHost Owner;
+        public void OnConnecting() { }
+        public void OnConnected() { if (Owner != null) Owner.WasConnected = true; }
+        public void OnLoginComplete() { if (Owner != null) Owner.LoginComplete = true; }
+        public void OnDisconnected(int discReason) { if (Owner != null) { Owner.DiscReason = discReason; Owner.DisconnectSeen = true; } }
+    }
+
+    public class RdpHost : AxHost {
+        private AxHost.ConnectionPointCookie cookie;
+        public bool WasConnected;
+        public bool LoginComplete;
+        public bool DisconnectSeen;
+        public int DiscReason = -1;
+
+        public RdpHost(string clsid) : base(clsid) { }
+
+        public object Ocx { get { return GetOcx(); } }
+        public bool EventsAttached { get { return cookie != null; } }
+
+        public void ResetState() { WasConnected = false; LoginComplete = false; DisconnectSeen = false; DiscReason = -1; }
+
+        protected override void CreateSink() {
+            try {
+                RdpEvents ev = new RdpEvents();
+                ev.Owner = this;
+                cookie = new AxHost.ConnectionPointCookie(GetOcx(), ev, typeof(IMsTscAxEvents));
+            } catch { cookie = null; }
+        }
+
+        protected override void DetachSink() {
+            try { if (cookie != null) { cookie.Disconnect(); } } catch { }
+            cookie = null;
+        }
+
+        public void SetPassword(string password) {
+            object ocx = GetOcx();
+            try { ((IMsTscNonScriptable)ocx).SetClearTextPassword(password); return; } catch { }
+            object adv = Com.Get(ocx, "AdvancedSettings2");
+            Com.Set(adv, "ClearTextPassword", password);
+        }
+
+        public string ErrorText() {
+            if (DiscReason <= 0) return "";
+            try {
+                object ocx = GetOcx();
+                uint ext = Convert.ToUInt32(Com.Get(ocx, "ExtendedDisconnectReason"));
+                object r = ocx.GetType().InvokeMember("GetErrorDescription", BindingFlags.InvokeMethod, null, ocx,
+                    new object[] { (uint)Math.Max(0, DiscReason), ext });
+                return r == null ? "" : r.ToString();
+            } catch { return ""; }
+        }
+
+        public void Resize(int width, int height, int scale) {
+            object ocx = GetOcx();
+            ocx.GetType().InvokeMember("UpdateSessionDisplaySettings", BindingFlags.InvokeMethod, null, ocx,
+                new object[] { (uint)width, (uint)height, (uint)width, (uint)height, (uint)0, (uint)scale, (uint)100 });
+        }
+    }
+
+    public static class Com {
+        public static object Get(object o, string name) {
+            return o.GetType().InvokeMember(name, BindingFlags.GetProperty, null, o, null);
+        }
+        public static void Set(object o, string name, object value) {
+            o.GetType().InvokeMember(name, BindingFlags.SetProperty, null, o, new object[] { value });
+        }
+        public static object Call(object o, string name) {
+            return o.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, o, null);
+        }
+    }
+}
+"@
+
+function Initialize-RdpHost {
+    if ('RoyalLauncher.RdpHost' -as [type]) { return }
+    Add-Type -AssemblyName System.Windows.Forms, WindowsFormsIntegration
+    Add-Type -TypeDefinition $script:RdpHostCode -ReferencedAssemblies System.Windows.Forms, System.Drawing
+}
+
+# Neueste installierte Version des Steuerelements (NotSafeForScripting = Passwort und alle Einstellungen erlaubt)
+function Get-RdpClsid {
+    if ($script:RdpClsid) { return $script:RdpClsid }
+    $ids = @(
+        'a0c63c30-f08d-4ab4-907c-34905d770c7d'   # MsRdpClient10NotSafeForScripting
+        '8b918b82-7985-4c24-89df-c33ad2bbfbcd'   # MsRdpClient9NotSafeForScripting
+        'a3bc03a0-041d-42e3-ad22-882b7865c9c5'   # MsRdpClient8NotSafeForScripting
+        '54d38bf7-b1ef-4479-9674-1bd6ea465258'   # MsRdpClient7NotSafeForScripting
+        'd2ea46a7-c2bf-426b-af24-e19c44456399'   # MsRdpClient6NotSafeForScripting
+    )
+    foreach ($id in $ids) {
+        if (Test-Path -LiteralPath "Registry::HKEY_CLASSES_ROOT\CLSID\{$id}\InprocServer32") { $script:RdpClsid = $id; return $id }
+    }
+    return $null
+}
+
+function Set-Ax {
+    param($Obj, [string]$Name, $Value)
+    if ($null -eq $Obj) { return $false }
+    try { [RoyalLauncher.Com]::Set($Obj, $Name, $Value); return $true }
+    catch {
+        $m = $_.Exception; while ($m.InnerException) { $m = $m.InnerException }
+        Write-Log "RDP: Einstellung $Name nicht gesetzt ($($m.Message))"
+        return $false
+    }
+}
+
+function Get-Ax {
+    param($Obj, [string]$Name)
+    if ($null -eq $Obj) { return $null }
+    try { return [RoyalLauncher.Com]::Get($Obj, $Name) } catch { return $null }
+}
+
+function Get-Session {
+    param([string]$Id)
+    foreach ($s in $script:Sessions) { if ($s.Id -eq $Id) { return $s } }
+    return $null
+}
+
+# ---- Animationen
+function Start-Anim {
+    param($Target, $Property, [double]$To, [int]$Ms = 220, $From = $null, [string]$Ease = 'Out', [scriptblock]$Done)
+    $a = New-Object System.Windows.Media.Animation.DoubleAnimation
+    $a.To = $To
+    if ($null -ne $From) { $a.From = [double]$From }
+    $a.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds($Ms))
+    $ef = New-Object System.Windows.Media.Animation.CubicEase
+    $ef.EasingMode = switch ($Ease) { 'In' { 'EaseIn' } 'InOut' { 'EaseInOut' } default { 'EaseOut' } }
+    $a.EasingFunction = $ef
+    if ($Done) { $a.Add_Completed($Done) }
+    $Target.BeginAnimation($Property, $a)
+}
+
+function Start-Pulse {
+    param($Target)
+    $a = New-Object System.Windows.Media.Animation.DoubleAnimation
+    $a.From = 1.0; $a.To = 0.25
+    $a.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds(650))
+    $a.AutoReverse = $true
+    $a.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
+    $Target.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $a)
+}
+function Stop-Pulse { param($Target) $Target.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null); $Target.Opacity = 1.0 }
+
+# ---- Rückmeldung in der Sitzungsleiste (die normale Einblendung liegt auf der Startseite)
+$script:SessToastTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:SessToastTimer.Interval = [TimeSpan]::FromSeconds(2.6)
+$script:SessToastTimer.Add_Tick({
+    $script:SessToastTimer.Stop()
+    Start-Anim $ui.BrdSessToast ([System.Windows.UIElement]::OpacityProperty) 0 260 -Ease 'In'
+})
+function Show-SessionToast {
+    param([string]$Text)
+    $ui.TxtSessToast.Text = $Text
+    Start-Anim $ui.BrdSessToast ([System.Windows.UIElement]::OpacityProperty) 1 200
+    Start-Anim $ui.SessToastShift ([System.Windows.Media.TranslateTransform]::YProperty) 0 260 -From 8
+    $script:SessToastTimer.Stop(); $script:SessToastTimer.Start()
+}
+
+# ---- Größe des Sitzungsbereichs in Bildschirmpixeln
+function Get-SessionPixelSize {
+    $sx = 1.0; $sy = 1.0
+    $src = [System.Windows.PresentationSource]::FromVisual($window)
+    if ($src -and $src.CompositionTarget) { $m = $src.CompositionTarget.TransformToDevice; $sx = $m.M11; $sy = $m.M22 }
+    $w = [int]([Math]::Floor($ui.SessHosts.ActualWidth * $sx / 2) * 2)
+    $h = [int]([Math]::Floor($ui.SessHosts.ActualHeight * $sy / 2) * 2)
+    $w = [Math]::Max(640, [Math]::Min(8192, $w)); $h = [Math]::Max(480, [Math]::Min(8192, $h))
+    $scale = [int][Math]::Round($sx * 100)
+    $scale = [Math]::Max(100, [Math]::Min(500, $scale))
+    return @{ W = $w; H = $h; Scale = $scale }
+}
+
+# Benutzer/Passwort abfragen, wenn das gewählte Konto keins mitbringt (das eingebettete RDP braucht beides)
+$script:RdpCredXaml = @'
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Padding="22,18" Width="420">
+  <StackPanel>
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+      <TextBlock Text="&#xE77B;" Style="{DynamicResource Icon}" FontSize="18" Foreground="{DynamicResource Accent}" Margin="0,0,10,0"/>
+      <TextBlock x:Name="TxtRcTitle" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+    </StackPanel>
+    <TextBlock x:Name="TxtRcSub" Foreground="{DynamicResource Muted}" Margin="0,0,0,14" TextTrimming="CharacterEllipsis"/>
+    <TextBlock Text="Benutzer (DOMÄNE\benutzer oder benutzer@domain)" Style="{DynamicResource Label}"/>
+    <TextBox x:Name="TxtRcUser" Margin="0,0,0,10"/>
+    <TextBlock Text="Passwort" Style="{DynamicResource Label}"/>
+    <PasswordBox x:Name="PwdRc" Margin="0,0,0,8"/>
+    <TextBlock x:Name="TxtRcHint" Foreground="{DynamicResource Muted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,16"
+               Text="Wird nur für diese Sitzung verwendet und nicht gespeichert."/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="BtnRcCancel" Content="Abbrechen" IsCancel="True" Margin="0,0,8,0"/>
+      <Button x:Name="BtnRcOk" Content="Verbinden" Style="{DynamicResource Primary}" IsDefault="True"/>
+    </StackPanel>
+  </StackPanel>
+</Border>
+'@
+function Show-RdpCredPrompt {
+    param($c, [string]$User)
+    $dlg = New-ThemedDialog 'RoyalLauncher – Anmeldung' $script:RdpCredXaml
+    $f = @{}
+    foreach ($n in 'TxtRcTitle', 'TxtRcSub', 'TxtRcUser', 'PwdRc', 'TxtRcHint', 'BtnRcOk') { $f[$n] = $dlg.Content.FindName($n) }
+    $script:RcDlg = @{ Win = $dlg; F = $f }
+    $f.TxtRcTitle.Text = "Anmelden: $($c.Name)"
+    $f.TxtRcSub.Text = [string]$c.Host
+    $f.TxtRcUser.Text = $User
+    $f.BtnRcOk.Add_Click({
+        if (-not $script:RcDlg.F.TxtRcUser.Text.Trim()) { $script:RcDlg.F.TxtRcHint.Text = 'Bitte einen Benutzernamen angeben.'; return }
+        $script:RcDlg.Win.DialogResult = $true
+    })
+    $dlg.Add_ContentRendered({
+        if ($script:RcDlg.F.TxtRcUser.Text) { $script:RcDlg.F.PwdRc.Focus() | Out-Null } else { $script:RcDlg.F.TxtRcUser.Focus() | Out-Null }
+    })
+    if (-not $dlg.ShowDialog()) { return $null }
+    return @{ User = $f.TxtRcUser.Text.Trim(); Password = (ConvertTo-PlainText $f.PwdRc.SecurePassword) }
+}
+
+# ---- Sitzung öffnen
+function Open-RdpSession {
+    param($c, $login)
+    $clsid = Get-RdpClsid
+    if (-not $clsid) { throw 'Das Remotedesktop-Steuerelement (mstscax.dll) ist auf diesem PC nicht registriert.' }
+    Initialize-RdpHost
+    $hp = Split-HostPort $c.Host $c.Port
+    $user = [string]$login.User
+    $pw = [string]$login.Password
+    if (-not $settings.RdpAutoLogin) { $pw = '' }
+    if (-not $user -or -not $pw) {
+        $cred = Show-RdpCredPrompt $c $user
+        if (-not $cred) { Set-Status 'Verbinden abgebrochen.'; return }
+        $user = $cred.User; $pw = $cred.Password
+        $login = New-Login 'None' $user $pw 'eingegeben'
+    }
+    $script:SessSeq++
+    $s = @{
+        Id = "s$($script:SessSeq)"; Conn = $c; Label = [string]$login.Label; User = $user; Pw = $pw
+        HostName = [string]$hp[0]; Port = [int]$hp[1]; Title = [string]$c.Name
+        State = 'New'; Seen = $false; Started = [DateTime]::MinValue; Pending = ''
+        Admin = [bool]$ui.ChkRdpAdmin.IsChecked; SizeKey = ''; ResizeAt = [DateTime]::MaxValue; SmartSized = $false
+        Adv = $null; Message = ''; ResizeFails = 0; Login = $login
+    }
+    if (-not $s.Title) { $s.Title = $s.HostName }
+
+    $ax = New-Object RoyalLauncher.RdpHost $clsid
+    $wfh = New-Object System.Windows.Forms.Integration.WindowsFormsHost
+    $wfh.Child = $ax
+    $wfh.Tag = $s.Id
+    $box = New-Object System.Windows.Controls.Grid
+    $box.Tag = $s.Id
+    [void]$box.Children.Add($wfh)
+    $ov = New-SessionOverlay $s
+    [void]$box.Children.Add($ov.Root)
+    $s.Ax = $ax; $s.Wfh = $wfh; $s.Box = $box; $s.Overlay = $ov
+    $s.Tab = New-SessionTab $s
+    [void]$script:Sessions.Add($s)
+    [void]$ui.SessHosts.Children.Add($box)
+    [void]$ui.PnlSessTabs.Children.Add($s.Tab.Root)
+    Start-Anim $s.Tab.Root ([System.Windows.UIElement]::OpacityProperty) 1 260 -From 0
+    Start-Anim $s.Tab.Shift ([System.Windows.Media.TranslateTransform]::YProperty) 0 300 -From 10
+
+    # Verbinden, sobald das Steuerelement im Fenster steckt (dann ist auch die Größe bekannt)
+    $wfh.Add_Loaded({
+        param($sender, $e)
+        $x = Get-Session ([string]$sender.Tag)
+        if ($x -and $x.State -eq 'New') {
+            $x.State = 'Ready'
+            [void]$window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [action] { Invoke-PendingConnects })
+        }
+    })
+    Select-Session $s
+    if (-not $window.IsActive) { [void]$window.Activate() }
+    $script:SessTimer.Start()
+    Write-Log "RDP im Launcher: $($c.Name) -> $($s.HostName):$($s.Port) (Konto: $($login.Label), Benutzer: $user)"
+}
+
+function Invoke-PendingConnects {
+    foreach ($s in @($script:Sessions.ToArray())) {
+        if ($s.State -ne 'Ready') { continue }
+        try { Connect-RdpSession $s }
+        catch {
+            $m = $_.Exception; while ($m.InnerException) { $m = $m.InnerException }
+            $s.State = 'Failed'; $s.Message = $m.Message
+            Write-Log "RDP im Launcher fehlgeschlagen ($($s.Title)): $($m.Message)"
+            Set-SessionVisual $s
+        }
+    }
+}
+
+function Connect-RdpSession {
+    param($s)
+    $ax = $s.Ax
+    if (-not $ax.Created) { $ax.CreateControl() }
+    $ocx = $ax.Ocx
+    if (-not $ocx) { throw 'Das RDP-Steuerelement konnte nicht erstellt werden.' }
+    $ax.ResetState()
+    $z = Get-SessionPixelSize
+
+    $u = $s.User; $dom = ''
+    if ($u -match '^([^\\]+)\\(.+)$') { $dom = $Matches[1]; $u = $Matches[2] }
+    [void](Set-Ax $ocx 'Server' $s.HostName)
+    [void](Set-Ax $ocx 'UserName' $u)
+    [void](Set-Ax $ocx 'Domain' $dom)
+    [void](Set-Ax $ocx 'DesktopWidth' ([int]$z.W))
+    [void](Set-Ax $ocx 'DesktopHeight' ([int]$z.H))
+    [void](Set-Ax $ocx 'ColorDepth' 32)
+    [void](Set-Ax $ocx 'FullScreenTitle' "$($s.Title) – RoyalLauncher")
+    [void](Set-Ax $ocx 'ConnectingText' "Verbinde mit $($s.HostName) …")
+    [void](Set-Ax $ocx 'DisconnectedText' 'Getrennt')
+
+    $adv = $null
+    foreach ($v in 9, 8, 7, 6, 5, 4, 3, 2) { $adv = Get-Ax $ocx "AdvancedSettings$v"; if ($adv) { break } }
+    $s.Adv = $adv
+    if ($adv) {
+        if ($s.Port -gt 0) { [void](Set-Ax $adv 'RDPPort' ([int]$s.Port)) }
+        [void](Set-Ax $adv 'EnableCredSspSupport' $true)
+        [void](Set-Ax $adv 'AuthenticationLevel' 2)
+        [void](Set-Ax $adv 'RedirectClipboard' $true)
+        [void](Set-Ax $adv 'SmartSizing' $false)
+        [void](Set-Ax $adv 'EnableAutoReconnect' $true)
+        [void](Set-Ax $adv 'BitmapPersistence' 1)
+        [void](Set-Ax $adv 'allowBackgroundInput' 1)
+        [void](Set-Ax $adv 'GrabFocusOnConnect' $true)
+        if ($s.Admin) { [void](Set-Ax $adv 'ConnectToAdministerServer' $true) }
+    }
+    if ($s.Pw) { $ax.SetPassword($s.Pw) }
+
+    $s.State = 'Connecting'; $s.Seen = $false; $s.Message = ''; $s.ResizeFails = 0
+    $s.SizeKey = "$($z.W)x$($z.H)@100"
+    $s.Started = [DateTime]::Now; $s.ResizeAt = [DateTime]::MaxValue
+    [void][RoyalLauncher.Com]::Call($ocx, 'Connect')
+    Set-SessionVisual $s
+    $script:SessTimer.Start()
+}
+
+# ---- Zustand regelmäßig abfragen (Verbinden, angemeldet, getrennt) und Auflösung anpassen
+$script:SessTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:SessTimer.Interval = [TimeSpan]::FromMilliseconds(600)
+$script:SessTimer.Add_Tick({ Update-SessionStates })
+
+$script:DiscTexts = @{
+    2 = 'Die Sitzung wurde abgemeldet.'; 3 = 'Die Sitzung wurde wegen Leerlaufs vom Server getrennt.'
+    4 = 'Zeitüberschreitung bei der Anmeldung.'; 5 = 'Eine andere Verbindung hat diese Sitzung übernommen.'
+    7 = 'Der Server hat die Verbindung abgelehnt.'; 9 = 'Keine Berechtigung für die Remoteanmeldung.'
+    10 = 'Der Server verlangt eine erneute Anmeldung.'; 11 = 'Die Sitzung wurde von einem anderen Benutzer getrennt.'
+    12 = 'Die Sitzung wurde abgemeldet.'
+}
+
+function Update-SessionStates {
+    if ($script:Sessions.Count -eq 0) { $script:SessTimer.Stop(); return }
+    $now = [DateTime]::Now
+    foreach ($s in @($script:Sessions.ToArray())) {
+        if ($s.State -notin 'Connecting', 'Connected') { continue }
+        $st = -1
+        try { $v = Get-Ax $s.Ax.Ocx 'Connected'; if ($null -ne $v) { $st = [int]$v } } catch { }
+        if ($st -eq 1 -or $st -eq 2) { $s.Seen = $true }
+        if ($st -eq 1 -and $s.State -ne 'Connected') {
+            $s.State = 'Connected'
+            $s.ResizeAt = $now.AddSeconds(2)
+            Set-SessionVisual $s
+            Write-Log "RDP im Launcher verbunden: $($s.Title)"
+        } elseif ($st -eq 0 -and ($s.Seen -or $s.Ax.DisconnectSeen -or ($now - $s.Started).TotalSeconds -gt 6)) {
+            $was = ($s.State -eq 'Connected')
+            $ext = 0; try { $ext = [int](Get-Ax $s.Ax.Ocx 'ExtendedDisconnectReason') } catch { }
+            $txt = $s.Ax.ErrorText()
+            if (-not $txt -and $script:DiscTexts.ContainsKey($ext)) { $txt = $script:DiscTexts[$ext] }
+            if (-not $txt) { $txt = if ($was) { 'Die Verbindung wurde getrennt.' } else { "Keine Verbindung zu $($s.HostName) möglich." } }
+            $s.State = 'Disconnected'; $s.Message = $txt
+            Write-Log "RDP im Launcher getrennt: $($s.Title) (Grund $($s.Ax.DiscReason)/$ext)"
+            if ($s.Pending -eq 'Reconnect') {
+                $s.Pending = ''
+                try { Connect-RdpSession $s } catch { $s.State = 'Failed'; $s.Message = $_.Exception.Message; Set-SessionVisual $s }
+            } else {
+                Set-SessionVisual $s
+            }
+        }
+        # Auflösung an die Fenstergröße anpassen (kurz nach dem Verbinden und nach Größenänderungen)
+        if ($s.State -eq 'Connected' -and $now -ge $s.ResizeAt) {
+            $s.ResizeAt = [DateTime]::MaxValue
+            Update-SessionResolution $s
+        }
+    }
+}
+
+function Update-SessionResolution {
+    param($s)
+    if ($s.State -ne 'Connected' -or $ui.SessArea.Visibility -ne 'Visible') { return }
+    $z = Get-SessionPixelSize
+    $key = "$($z.W)x$($z.H)@$($z.Scale)"
+    if ($s.SizeKey -eq $key) { return }
+    # Erst nach der Anmeldung lässt sich die Auflösung ändern
+    if ($s.Ax.EventsAttached -and -not $s.Ax.LoginComplete) { $s.ResizeAt = [DateTime]::Now.AddSeconds(1.5); return }
+    try {
+        try { $s.Ax.Resize($z.W, $z.H, $z.Scale) } catch { $s.Ax.Resize($z.W, $z.H, 100) }
+        $s.SizeKey = $key
+    } catch {
+        $s.ResizeFails++
+        if ($s.ResizeFails -lt 3) { $s.ResizeAt = [DateTime]::Now.AddSeconds(3); return }
+        # ältere Server/Clients: Bild an die Fenstergröße skalieren
+        if (-not $s.SmartSized) { $s.SmartSized = Set-Ax $s.Adv 'SmartSizing' $true }
+        $s.SizeKey = $key
+    }
+}
+
+$script:SessResizeTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:SessResizeTimer.Interval = [TimeSpan]::FromMilliseconds(500)
+$script:SessResizeTimer.Add_Tick({
+    $script:SessResizeTimer.Stop()
+    foreach ($s in @($script:Sessions.ToArray())) { if ($s.State -eq 'Connected') { $s.ResizeAt = [DateTime]::Now } }
+})
+
+# ---- Tab in der Leiste
+function New-SessionTab {
+    param($s)
+    $c = $s.Conn
+    $b = New-Object System.Windows.Controls.Border
+    $b.CornerRadius = 7; $b.Padding = '10,5,4,5'; $b.Margin = '0,0,6,0'; $b.Cursor = 'Hand'; $b.Tag = $s.Id
+    $b.Background = [System.Windows.Media.Brushes]::Transparent
+    $b.Opacity = 0
+    $shift = New-Object System.Windows.Media.TranslateTransform
+    $b.RenderTransform = $shift
+    $sp = New-Object System.Windows.Controls.StackPanel
+    $sp.Orientation = 'Horizontal'
+    $dot = New-Object System.Windows.Shapes.Ellipse
+    $dot.Width = 7; $dot.Height = 7; $dot.Margin = '0,0,8,0'; $dot.VerticalAlignment = 'Center'
+    $dot.Fill = (New-Brush '#F59E0B').PSObject.BaseObject
+    $ic = New-Object System.Windows.Controls.TextBlock
+    $ic.Text = if ($c.IconGlyph) { [string]$c.IconGlyph } else { [string][char]0xE7F4 }
+    $ic.FontFamily = $script:IconFont; $ic.FontSize = 13; $ic.Margin = '0,0,7,0'; $ic.VerticalAlignment = 'Center'
+    try { $ic.Foreground = (New-Brush ([string]$(if ($c.IconColor) { $c.IconColor } else { '#64748B' }))).PSObject.BaseObject } catch { }
+    $tt = New-Object System.Windows.Controls.TextBlock
+    $tt.Text = $s.Title; $tt.MaxWidth = 190; $tt.TextTrimming = 'CharacterEllipsis'; $tt.VerticalAlignment = 'Center'
+    $tt.FontWeight = [System.Windows.FontWeights]::SemiBold
+    $x = New-Object System.Windows.Controls.Button
+    $x.Style = $window.FindResource('Ghost'); $x.Padding = '5,3'; $x.Margin = '6,0,0,0'; $x.Tag = $s.Id
+    $x.ToolTip = 'Sitzung schließen (Mittelklick auf den Tab)'
+    $xt = New-Object System.Windows.Controls.TextBlock
+    $xt.Text = [string][char]0xE711; $xt.FontFamily = $script:IconFont; $xt.FontSize = 9
+    $xt.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'Muted')
+    $x.Content = $xt
+    [void]$sp.Children.Add($dot); [void]$sp.Children.Add($ic); [void]$sp.Children.Add($tt); [void]$sp.Children.Add($x)
+    $b.Child = $sp
+    $doc = if ($c.DocName) { "$($c.DocName)  $($c.Path)" } else { [string]$c.Path }
+    $b.ToolTip = "$($c.Name)`n$($s.HostName)$(if ($s.Port -gt 0 -and $s.Port -ne 3389) { ":$($s.Port)" })`nBenutzer: $($s.User)`n$doc"
+
+    $x.Add_Click({ param($sender, $e) $e.Handled = $true; $t = Get-Session ([string]$sender.Tag); if ($t) { Close-RdpSession $t } })
+    $b.Add_MouseLeftButtonUp({ param($sender, $e) $t = Get-Session ([string]$sender.Tag); if ($t) { Select-Session $t } })
+    $b.Add_MouseUp({
+        param($sender, $e)
+        if ($e.ChangedButton -eq 'Middle') { $t = Get-Session ([string]$sender.Tag); if ($t) { Close-RdpSession $t } }
+    })
+    $b.Add_MouseEnter({ param($sender, $e) if ($script:ActiveSession -and $script:ActiveSession.Id -eq $sender.Tag) { return }; $sender.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'Hover') })
+    $b.Add_MouseLeave({ param($sender, $e) Update-SessionTabs })
+    return @{ Root = $b; Shift = $shift; Dot = $dot; Title = $tt }
+}
+
+function Update-SessionTabs {
+    $homeOn = -not $script:ActiveSession
+    $hb = $ui.TabHome
+    if ($homeOn) { $hb.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'AccentLight') }
+    elseif ($hb.IsMouseOver) { $hb.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'Hover') }
+    else { $hb.Background = [System.Windows.Media.Brushes]::Transparent }
+    foreach ($n in 'TxtTabHome', 'TxtTabHomeIc') { $ui[$n].SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, $(if ($homeOn) { 'Accent' } else { 'Text' })) }
+    foreach ($s in $script:Sessions) {
+        $on = ($script:ActiveSession -and $script:ActiveSession.Id -eq $s.Id)
+        if ($on) { $s.Tab.Root.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'AccentLight') }
+        elseif ($s.Tab.Root.IsMouseOver) { $s.Tab.Root.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'Hover') }
+        else { $s.Tab.Root.Background = [System.Windows.Media.Brushes]::Transparent }
+        $s.Tab.Title.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, $(if ($on) { 'Accent' } else { 'Text' }))
+    }
+    $n = $script:Sessions.Count
+    $ui.TxtSessCount.Text = if ($n -eq 1) { '1 Sitzung' } else { "$n Sitzungen" }
+    $ui.SessBar.Visibility = if ($n -gt 0) { 'Visible' } else { 'Collapsed' }
+}
+
+# ---- Hinweisfläche im Tab (Fehler, getrennt) – das RDP-Fenster wird dann ausgeblendet
+function New-SessionOverlay {
+    param($s)
+    $root = New-Object System.Windows.Controls.Border
+    $root.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'Bg')
+    $root.Visibility = 'Collapsed'
+    $sp = New-Object System.Windows.Controls.StackPanel
+    $sp.HorizontalAlignment = 'Center'; $sp.VerticalAlignment = 'Center'; $sp.MaxWidth = 520
+    $ic = New-Object System.Windows.Controls.TextBlock
+    $ic.Text = [string][char]0xE8CD; $ic.FontFamily = $script:IconFont; $ic.FontSize = 42; $ic.HorizontalAlignment = 'Center'; $ic.Margin = '0,0,0,14'
+    $ic.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'Muted')
+    $t1 = New-Object System.Windows.Controls.TextBlock
+    $t1.FontSize = 19; $t1.FontWeight = [System.Windows.FontWeights]::SemiBold; $t1.HorizontalAlignment = 'Center'; $t1.TextAlignment = 'Center'
+    $t1.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'Text')
+    $t2 = New-Object System.Windows.Controls.TextBlock
+    $t2.TextWrapping = 'Wrap'; $t2.TextAlignment = 'Center'; $t2.HorizontalAlignment = 'Center'; $t2.Margin = '0,6,0,18'
+    $t2.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'Muted')
+    $bp = New-Object System.Windows.Controls.StackPanel
+    $bp.Orientation = 'Horizontal'; $bp.HorizontalAlignment = 'Center'
+    $b1 = New-Object System.Windows.Controls.Button
+    $b1.Style = $window.FindResource('Primary'); $b1.Content = 'Neu verbinden'; $b1.Margin = '0,0,8,0'; $b1.Tag = $s.Id
+    $b2 = New-Object System.Windows.Controls.Button
+    $b2.Content = 'Tab schließen'; $b2.Tag = $s.Id; $b2.Margin = '0,0,8,0'
+    $b3 = New-Object System.Windows.Controls.Button
+    $b3.Style = $window.FindResource('Ghost'); $b3.Content = 'Mit mstsc öffnen'; $b3.Tag = $s.Id
+    $b3.ToolTip = 'Diese Verbindung im normalen Remotedesktop-Fenster öffnen'
+    $b3.Add_Click({
+        param($sender, $e)
+        $t = Get-Session ([string]$sender.Tag)
+        if ($t) { $c = $t.Conn; $l = $t.Login; Close-RdpSession $t; try { Start-Rdp $c $l -External } catch { Show-Error $_.Exception.Message } }
+    })
+    $b1.Add_Click({ param($sender, $e) $t = Get-Session ([string]$sender.Tag); if ($t) { Restart-RdpSession $t } })
+    $b2.Add_Click({ param($sender, $e) $t = Get-Session ([string]$sender.Tag); if ($t) { Close-RdpSession $t } })
+    [void]$bp.Children.Add($b1); [void]$bp.Children.Add($b2); [void]$bp.Children.Add($b3)
+    foreach ($el in $ic, $t1, $t2, $bp) { [void]$sp.Children.Add($el) }
+    $root.Child = $sp
+    return @{ Root = $root; Icon = $ic; Title = $t1; Sub = $t2 }
+}
+
+function Set-SessionVisual {
+    param($s)
+    $color = switch ($s.State) { 'Connected' { '#22C55E' } 'Disconnected' { '#9CA3AF' } 'Failed' { '#EF4444' } default { '#F59E0B' } }
+    $brush = (New-Brush $color).PSObject.BaseObject
+    $s.Tab.Dot.Fill = $brush
+    if ($s.State -in 'Connecting', 'Ready', 'New') { Start-Pulse $s.Tab.Dot } else { Stop-Pulse $s.Tab.Dot }
+    $isActive = ($script:ActiveSession -and $script:ActiveSession.Id -eq $s.Id)
+    $down = $s.State -in 'Disconnected', 'Failed'
+    if ($down) {
+        $s.Overlay.Title.Text = if ($s.State -eq 'Failed') { 'Verbindung nicht möglich' } else { 'Sitzung getrennt' }
+        $s.Overlay.Icon.Text = if ($s.State -eq 'Failed') { [string][char]0xE783 } else { [string][char]0xE8CD }
+        $s.Overlay.Sub.Text = "$($s.Title) · $($s.HostName)`n$($s.Message)"
+        $s.Wfh.Visibility = 'Hidden'
+        if ($s.Overlay.Root.Visibility -ne 'Visible') {
+            $s.Overlay.Root.Visibility = 'Visible'
+            Start-Anim $s.Overlay.Root ([System.Windows.UIElement]::OpacityProperty) 1 320 -From 0
+        }
+    } else {
+        $s.Overlay.Root.Visibility = 'Collapsed'
+        $s.Wfh.Visibility = 'Visible'
+    }
+    if ($isActive) { Update-SessionToolbar }
+}
+
+function Update-SessionToolbar {
+    $s = $script:ActiveSession
+    if (-not $s) { return }
+    $c = $s.Conn
+    $ui.TxtSessTitle.Text = $s.Title
+    $state = switch ($s.State) { 'Connected' { 'verbunden' } 'Disconnected' { 'getrennt' } 'Failed' { 'Fehler' } default { 'verbinde …' } }
+    $addr = if ($s.Port -gt 0 -and $s.Port -ne 3389) { "$($s.HostName):$($s.Port)" } else { $s.HostName }
+    $cust = if ($c.DocName) { ([string]$c.DocName -split '[\\/]')[-1] } else { '' }
+    $ui.TxtSessSub.Text = (@($addr, $s.User, $cust, $state) | Where-Object { $_ }) -join '   ·   '
+    $ui.DotSess.Fill = $s.Tab.Dot.Fill
+    $ui.BtnSessFull.IsEnabled = ($s.State -eq 'Connected')
+}
+
+# ---- Umschalten zwischen Startseite und Sitzungen
+function Select-Session {
+    param($s)
+    Hide-Flyouts -Instant
+    $script:ActiveSession = $s
+    foreach ($x in $script:Sessions) {
+        $vis = if ($s -and $x.Id -eq $s.Id) { 'Visible' } else { 'Hidden' }
+        $x.Box.Visibility = $vis
+        # Hidden statt Collapsed: das RDP-Fenster behält seine Größe und wird nur ausgeblendet
+        $x.Wfh.Visibility = if ($vis -eq 'Visible' -and $x.State -notin 'Disconnected', 'Failed') { 'Visible' } else { 'Hidden' }
+    }
+    if ($s) {
+        $ui.RootGrid.Visibility = 'Hidden'
+        if ($ui.SessArea.Visibility -ne 'Visible') {
+            $ui.SessArea.Visibility = 'Visible'
+            Start-Anim $ui.SessArea ([System.Windows.UIElement]::OpacityProperty) 1 220 -From 0.4
+        }
+        Update-SessionToolbar
+        $s.ResizeAt = [DateTime]::Now
+        try { if ($s.State -eq 'Connected') { [void]$s.Ax.Focus() } } catch { }
+    } else {
+        $ui.SessArea.Visibility = if ($script:Sessions.Count) { 'Hidden' } else { 'Collapsed' }
+        if ($ui.RootGrid.Visibility -ne 'Visible') {
+            $ui.RootGrid.Visibility = 'Visible'
+            Start-Anim $ui.RootGrid ([System.Windows.UIElement]::OpacityProperty) 1 240 -From 0.3
+        }
+    }
+    Update-SessionTabs
+    if ($s -and $s.Tab) { try { $s.Tab.Root.BringIntoView() } catch { } }
+}
+
+function Restart-RdpSession {
+    param($s)
+    if ($s.State -eq 'Connected' -or $s.State -eq 'Connecting') {
+        $s.Pending = 'Reconnect'
+        try { [void][RoyalLauncher.Com]::Call($s.Ax.Ocx, 'Disconnect') } catch { $s.Pending = '' }
+        return
+    }
+    try { Connect-RdpSession $s }
+    catch { $s.State = 'Failed'; $s.Message = $_.Exception.Message; Set-SessionVisual $s }
+}
+
+function Close-RdpSession {
+    param($s)
+    $idx = $script:Sessions.IndexOf($s)
+    if ($idx -lt 0) { return }
+    $s.State = 'Closed'
+    try { if ([int](Get-Ax $s.Ax.Ocx 'Connected') -ne 0) { [void][RoyalLauncher.Com]::Call($s.Ax.Ocx, 'Disconnect') } } catch { }
+    $script:Sessions.RemoveAt($idx)
+    [void]$ui.SessHosts.Children.Remove($s.Box)
+    try { $s.Wfh.Child = $null } catch { }
+    try { $s.Ax.Dispose() } catch { }
+    try { $s.Wfh.Dispose() } catch { }
+    $s.Pw = $null
+    # Tab sanft ausblenden und dann entfernen
+    $s.Tab.Root.IsHitTestVisible = $false
+    Start-Anim $s.Tab.Root ([System.Windows.UIElement]::OpacityProperty) 0 160 -Ease 'In' -Done { Remove-ClosedTabs }
+    Write-Log "RDP im Launcher geschlossen: $($s.Title)"
+    if ($script:ActiveSession -and $script:ActiveSession.Id -eq $s.Id) {
+        $next = if ($script:Sessions.Count) { $script:Sessions[[Math]::Max(0, [Math]::Min($idx, $script:Sessions.Count) - 1)] } else { $null }
+        Select-Session $next
+    } else {
+        Update-SessionTabs
+    }
+}
+
+function Remove-ClosedTabs {
+    foreach ($t in @($ui.PnlSessTabs.Children)) { if (-not (Get-Session ([string]$t.Tag))) { [void]$ui.PnlSessTabs.Children.Remove($t) } }
+}
+
+function Close-AllSessions {
+    foreach ($s in @($script:Sessions.ToArray())) {
+        try { [void][RoyalLauncher.Com]::Call($s.Ax.Ocx, 'Disconnect') } catch { }
+        try { $s.Ax.Dispose() } catch { }
+        $s.Pw = $null
+    }
+    $script:Sessions.Clear()
+}
+
+# ================================================================ Seitenpanels (überlagern die Sitzung)
+function Get-FlyoutXaml {
+    param([string]$Side, [string]$Inner)
+    $align = if ($Side -eq 'L') { 'Left' } else { 'Right' }
+    $margin = if ($Side -eq 'L') { '0,0,32,0' } else { '32,0,0,0' }
+    $bt = if ($Side -eq 'L') { '0,0,1,0' } else { '1,0,0,0' }
+    return @"
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Border x:Name="FlyCard" HorizontalAlignment="$align" Width="380" Margin="$margin" Background="{DynamicResource CardBg}"
+          BorderBrush="{DynamicResource Line}" BorderThickness="$bt">
+    <Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="0" Opacity="0.4" Color="#000000"/></Border.Effect>
+    <Border.RenderTransform><TranslateTransform x:Name="FlyShift"/></Border.RenderTransform>
+    $Inner
+  </Border>
+</Grid>
+"@
+}
+
+$script:FlyConnInner = @'
+<DockPanel Margin="14,12,14,10">
+  <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto"/>
+      <ColumnDefinition Width="*"/>
+      <ColumnDefinition Width="Auto"/>
+    </Grid.ColumnDefinitions>
+    <TextBlock Text="&#xE8A9;" Style="{DynamicResource Icon}" FontSize="17" Foreground="{DynamicResource Accent}" Margin="0,0,10,0"/>
+    <StackPanel Grid.Column="1">
+      <TextBlock Text="Verbindungen" FontSize="15" FontWeight="SemiBold"/>
+      <TextBlock x:Name="TxtFlySub" Foreground="{DynamicResource Muted}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+    </StackPanel>
+    <Button Grid.Column="2" x:Name="BtnFlyClose" Style="{DynamicResource Ghost}" ToolTip="Schließen (Esc)">
+      <TextBlock Text="&#xE711;" Style="{DynamicResource Icon}" FontSize="11"/>
+    </Button>
+  </Grid>
+  <ComboBox x:Name="CmbFlyDoc" DockPanel.Dock="Top" Margin="0,0,0,8" DisplayMemberPath="Name" ToolTip="Kunde / Royal-Dokument"/>
+  <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Background="{DynamicResource SearchBg}" Margin="0,0,0,8">
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock Text="&#xE721;" Style="{DynamicResource Icon}" Foreground="{DynamicResource Muted}" Margin="10,0,4,0"/>
+      <TextBox Grid.Column="1" x:Name="TxtFlySearch" BorderThickness="0" Background="Transparent" Padding="6,8"/>
+      <TextBlock Grid.Column="1" x:Name="TxtFlyPh" IsHitTestVisible="False" Margin="13,0,0,0" VerticalAlignment="Center"
+                 Foreground="{DynamicResource Placeholder}" Text="Verbindung suchen …"/>
+    </Grid>
+  </Border>
+  <TextBlock x:Name="TxtFlyInfo" DockPanel.Dock="Bottom" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="2,8,0,0" TextWrapping="Wrap"
+             Text="Klick = verbinden · Rechtsklick = Konto wählen, kopieren"/>
+  <TreeView x:Name="TreeFly" Background="Transparent"/>
+</DockPanel>
+'@
+
+$script:FlyPwInner = @'
+<DockPanel Margin="14,12,14,10">
+  <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto"/>
+      <ColumnDefinition Width="*"/>
+      <ColumnDefinition Width="Auto"/>
+    </Grid.ColumnDefinitions>
+    <TextBlock Text="&#xE8D7;" Style="{DynamicResource Icon}" FontSize="17" Foreground="{DynamicResource KeyIcon}" Margin="0,0,10,0"/>
+    <StackPanel Grid.Column="1">
+      <TextBlock Text="Passwörter" FontSize="15" FontWeight="SemiBold"/>
+      <TextBlock x:Name="TxtPwSub" Foreground="{DynamicResource Muted}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+    </StackPanel>
+    <Button Grid.Column="2" x:Name="BtnPwClose" Style="{DynamicResource Ghost}" ToolTip="Schließen (Esc)">
+      <TextBlock Text="&#xE711;" Style="{DynamicResource Icon}" FontSize="11"/>
+    </Button>
+  </Grid>
+  <Border DockPanel.Dock="Top" Background="{DynamicResource FieldBg}" CornerRadius="8" Padding="3" Margin="0,0,0,8">
+    <UniformGrid Columns="3">
+      <Button x:Name="BtnScFolder" Style="{DynamicResource TabOff}" Padding="6,5" ToolTip="Nur der Kundenordner der Sitzung">
+        <TextBlock x:Name="TxtScFolder" Text="Kunde" TextTrimming="CharacterEllipsis"/>
+      </Button>
+      <Button x:Name="BtnScDoc" Style="{DynamicResource TabOff}" Padding="6,5" Content="Dokument"/>
+      <Button x:Name="BtnScAll" Style="{DynamicResource TabOff}" Padding="6,5" Content="Alle Kunden"/>
+    </UniformGrid>
+  </Border>
+  <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Background="{DynamicResource SearchBg}" Margin="0,0,0,8">
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock Text="&#xE721;" Style="{DynamicResource Icon}" Foreground="{DynamicResource Muted}" Margin="10,0,4,0"/>
+      <TextBox Grid.Column="1" x:Name="TxtPwSearch" BorderThickness="0" Background="Transparent" Padding="6,8"/>
+      <TextBlock Grid.Column="1" x:Name="TxtPwPh" IsHitTestVisible="False" Margin="13,0,0,0" VerticalAlignment="Center"
+                 Foreground="{DynamicResource Placeholder}" Text="Credential suchen …"/>
+    </Grid>
+  </Border>
+  <TextBlock x:Name="TxtPwInfo" DockPanel.Dock="Bottom" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="2,8,0,0" TextWrapping="Wrap"/>
+  <ListBox x:Name="LstPw" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
+           ScrollViewer.HorizontalScrollBarVisibility="Disabled" Foreground="{DynamicResource Text}"/>
+</DockPanel>
+'@
+
+function Get-Flyout {
+    param([string]$Side)
+    if ($script:Fly.ContainsKey($Side)) { return $script:Fly[$Side] }
+    $inner = if ($Side -eq 'L') { $script:FlyConnInner } else { $script:FlyPwInner }
+    $w = New-Object System.Windows.Window
+    $w.WindowStyle = 'None'; $w.AllowsTransparency = $true; $w.ResizeMode = 'NoResize'
+    $w.Background = [System.Windows.Media.Brushes]::Transparent
+    $w.ShowInTaskbar = $false; $w.ShowActivated = $true
+    $w.Owner = $window
+    $w.FontFamily = $window.FontFamily; $w.FontSize = $window.FontSize
+    $w.SetResourceReference([System.Windows.Window]::ForegroundProperty, 'Text')
+    $w.Title = if ($Side -eq 'L') { 'Verbindungen' } else { 'Passwörter' }
+    $w.Tag = $Side
+    foreach ($k in @($window.Resources.Keys)) { $w.Resources[$k] = (Get-Base $window.Resources[$k]) }
+    $content = [Windows.Markup.XamlReader]::Parse((Get-FlyoutXaml $Side $inner))
+    $w.Content = $content
+    $f = @{ Win = $w; Side = $Side; Open = $false; Root = $content; Card = $content.FindName('FlyCard'); Shift = $content.FindName('FlyShift') }
+    $names = if ($Side -eq 'L') { 'TxtFlySub', 'BtnFlyClose', 'CmbFlyDoc', 'TxtFlySearch', 'TxtFlyPh', 'TxtFlyInfo', 'TreeFly' }
+             else { 'TxtPwSub', 'BtnPwClose', 'BtnScFolder', 'TxtScFolder', 'BtnScDoc', 'BtnScAll', 'TxtPwSearch', 'TxtPwPh', 'TxtPwInfo', 'LstPw' }
+    foreach ($n in $names) { $f[$n] = $content.FindName($n) }
+    $script:Fly[$Side] = $f
+
+    $w.Add_Deactivated({ param($sender, $e) Hide-Flyout ([string]$sender.Tag) })
+    $w.Add_PreviewKeyDown({ param($sender, $e) if ($e.Key -eq 'Escape') { Hide-Flyout ([string]$sender.Tag); $e.Handled = $true } })
+    if ($Side -eq 'L') { Initialize-ConnFlyout $f } else { Initialize-PwFlyout $f }
+    return $f
+}
+
+function Set-FlyoutTheme {
+    param($f)
+    foreach ($k in @($window.Resources.Keys)) { $f.Win.Resources[$k] = (Get-Base $window.Resources[$k]) }
+    $pal = $script:Palettes[$script:EffectiveTheme]
+    $sel = (New-Brush $pal.AccentLight).PSObject.BaseObject
+    $selText = (New-Brush $pal.SelText).PSObject.BaseObject
+    foreach ($ctl in @($f.TreeFly, $f.LstPw)) {
+        if (-not $ctl) { continue }
+        $ctl.Resources[[System.Windows.SystemColors]::HighlightBrushKey] = $sel
+        $ctl.Resources[[System.Windows.SystemColors]::InactiveSelectionHighlightBrushKey] = $sel
+        $ctl.Resources[[System.Windows.SystemColors]::HighlightTextBrushKey] = $selText
+        $ctl.Resources[[System.Windows.SystemColors]::InactiveSelectionHighlightTextBrushKey] = $selText
+    }
+}
+
+function Show-Flyout {
+    param([string]$Side)
+    if (-not $script:ActiveSession -or $ui.SessArea.Visibility -ne 'Visible') { return }
+    $f = Get-Flyout $Side
+    if ($f.Open) { [void]$f.Win.Activate(); return }
+    $other = if ($Side -eq 'L') { 'R' } else { 'L' }
+    if ($script:Fly.ContainsKey($other)) { Hide-Flyout $other -Instant }
+    Set-FlyoutTheme $f
+
+    # Position: über dem Sitzungsbereich, volle Höhe
+    $src = [System.Windows.PresentationSource]::FromVisual($ui.SessHosts)
+    if (-not $src) { return }
+    $p = $ui.SessHosts.PointToScreen((New-Object System.Windows.Point 0, 0))
+    $p = $src.CompositionTarget.TransformFromDevice.Transform($p)
+    $zoom = [double]$settings.Zoom; if ($zoom -le 0) { $zoom = 1.0 }
+    $f.Root.LayoutTransform = New-Object System.Windows.Media.ScaleTransform $zoom, $zoom
+    $areaW = $ui.SessHosts.ActualWidth; $areaH = $ui.SessHosts.ActualHeight
+    $cardW = [Math]::Min(380, [Math]::Max(260, $areaW / $zoom - 40))
+    $f.Card.Width = $cardW
+    $winW = ($cardW + 32) * $zoom
+    $f.Root.Height = $areaH / $zoom
+    $f.Win.Width = $winW; $f.Win.Height = $areaH
+    $f.Win.Top = $p.Y
+    $f.Win.Left = if ($Side -eq 'L') { $p.X } else { $p.X + $areaW - $winW }
+
+    if ($Side -eq 'L') { Update-ConnFlyout $f } else { Update-PwFlyout $f -Reset }
+    $f.Open = $true
+    $f.Card.Opacity = 0
+    $f.Win.Show()
+    [void]$f.Win.Activate()
+    $from = if ($Side -eq 'L') { - ($cardW + 30) } else { $cardW + 30 }
+    Start-Anim $f.Shift ([System.Windows.Media.TranslateTransform]::XProperty) 0 280 -From $from
+    Start-Anim $f.Card ([System.Windows.UIElement]::OpacityProperty) 1 200 -From 0
+    $box = if ($Side -eq 'L') { $f.TxtFlySearch } else { $f.TxtPwSearch }
+    [void]$box.Focus(); $box.SelectAll()
+}
+
+function Hide-Flyout {
+    param([string]$Side, [switch]$Instant)
+    if (-not $script:Fly.ContainsKey($Side)) { return }
+    $f = $script:Fly[$Side]
+    if (-not $f.Open) { return }
+    $f.Open = $false
+    if ($Instant -or -not $f.Win.IsVisible) {
+        $f.Shift.BeginAnimation([System.Windows.Media.TranslateTransform]::XProperty, $null)
+        $f.Win.Hide()
+    } else {
+        $to = if ($Side -eq 'L') { - ($f.Card.Width + 30) } else { $f.Card.Width + 30 }
+        Start-Anim $f.Shift ([System.Windows.Media.TranslateTransform]::XProperty) $to 200 -Ease 'In' -Done { Complete-FlyoutHide }
+        Start-Anim $f.Card ([System.Windows.UIElement]::OpacityProperty) 0 200 -Ease 'In'
+    }
+    # Tastatur zurück an die Sitzung
+    $s = $script:ActiveSession
+    if ($s -and $s.State -eq 'Connected') { [void]$window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [action] { Set-SessionFocus }) }
+}
+
+function Complete-FlyoutHide {
+    foreach ($f in @($script:Fly.Values)) { if (-not $f.Open -and $f.Win.IsVisible) { $f.Win.Hide() } }
+}
+
+function Hide-Flyouts {
+    param([switch]$Instant)
+    foreach ($k in @($script:Fly.Keys)) { Hide-Flyout $k -Instant:$Instant }
+}
+
+function Set-SessionFocus {
+    $s = $script:ActiveSession
+    if (-not $s -or $s.State -ne 'Connected') { return }
+    foreach ($f in @($script:Fly.Values)) { if ($f.Open) { return } }
+    if (-not $window.IsActive) { return }
+    try { [void]$s.Ax.Focus() } catch { }
+}
+
+# ---- Linkes Panel: alle Verbindungen des Kunden (Royal-Ordnerstruktur, Ordner werden beim Aufklappen gefüllt)
+function Get-FlyDocs {
+    $list = [ordered]@{}
+    foreach ($k in @($script:DocCache.Keys)) { $list[[string]$k] = [pscustomobject]@{ Key = [string]$k; Name = [string]$script:DocCache[$k].Name } }
+    if ($script:DocKey -and -not $list.Contains([string]$script:DocKey) -and $script:ConnEntries) {
+        $list[[string]$script:DocKey] = [pscustomobject]@{ Key = [string]$script:DocKey; Name = [string]$script:DocName }
+    }
+    return @($list.Values | Sort-Object Name)
+}
+
+function Build-FlyMap {
+    param($Conns)
+    $map = @{}
+    $counts = @{}
+    foreach ($c in @($Conns)) {
+        if (-not $c) { continue }
+        $p = if ($c.Path) { [string]$c.Path } else { '\' }
+        if (-not $map.ContainsKey($p)) { $map[$p] = @{ Folders = (New-Object System.Collections.Generic.SortedSet[string] ([StringComparer]::OrdinalIgnoreCase)); Conns = (New-Object System.Collections.ArrayList) } }
+        [void]$map[$p].Conns.Add($c)
+        $cur = $p
+        while ($true) {
+            $counts[$cur] = 1 + [int]$counts[$cur]
+            if ($cur -eq '\') { break }
+            $i = $cur.LastIndexOf('\')
+            $parent = if ($i -le 0) { '\' } else { $cur.Substring(0, $i) }
+            if (-not $map.ContainsKey($parent)) { $map[$parent] = @{ Folders = (New-Object System.Collections.Generic.SortedSet[string] ([StringComparer]::OrdinalIgnoreCase)); Conns = (New-Object System.Collections.ArrayList) } }
+            [void]$map[$parent].Folders.Add($cur.Substring($i + 1))
+            $cur = $parent
+        }
+    }
+    return @{ Map = $map; Counts = $counts }
+}
+
+function New-FlyHeader {
+    param([string]$Glyph, [string]$Color, [string]$Title, [string]$Sub, [bool]$Bold)
+    $sp = New-Object System.Windows.Controls.StackPanel
+    $sp.Orientation = 'Horizontal'
+    $ic = New-Object System.Windows.Controls.TextBlock
+    $ic.Text = $Glyph; $ic.FontFamily = $script:IconFont; $ic.FontSize = 14; $ic.Margin = '0,0,9,0'; $ic.VerticalAlignment = 'Center'
+    try { $ic.Foreground = (New-Brush $Color).PSObject.BaseObject } catch { }
+    $tx = New-Object System.Windows.Controls.StackPanel
+    $t1 = New-Object System.Windows.Controls.TextBlock
+    $t1.Text = $Title; $t1.TextTrimming = 'CharacterEllipsis'
+    if ($Bold) { $t1.FontWeight = [System.Windows.FontWeights]::Bold }
+    [void]$tx.Children.Add($t1)
+    if ($Sub) {
+        $t2 = New-Object System.Windows.Controls.TextBlock
+        $t2.Text = $Sub; $t2.FontSize = 11.5; $t2.TextTrimming = 'CharacterEllipsis'
+        $t2.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'Muted')
+        [void]$tx.Children.Add($t2)
+    }
+    [void]$sp.Children.Add($ic); [void]$sp.Children.Add($tx)
+    return $sp
+}
+
+function New-FlyFolderItem {
+    param([string]$Name, [string]$Path)
+    $ti = New-Object System.Windows.Controls.TreeViewItem
+    $n = [int]$script:FlyTree.Counts[$Path]
+    $ti.Header = New-FlyHeader ([string][char]0xE8B7) '#E8A93B' $Name $(if ($n) { "$n Verbindung$(if ($n -ne 1) { 'en' })" } else { '' }) $false
+    $ti.Tag = @{ Kind = 'Folder'; Path = $Path; Filled = $false }
+    [void]$ti.Items.Add('…')
+    return $ti
+}
+
+function New-FlyConnItem {
+    param($c, [string]$Sub)
+    $ti = New-Object System.Windows.Controls.TreeViewItem
+    $cur = $script:ActiveSession -and $script:ActiveSession.Conn -and (Get-ConnKey $script:ActiveSession.Conn) -eq (Get-ConnKey $c)
+    $g = if ($c.IconGlyph) { [string]$c.IconGlyph } else { [string][char]0xE7F4 }
+    $col = if ($c.IconColor) { [string]$c.IconColor } else { '#64748B' }
+    if (-not $Sub) { $Sub = (@([string]$c.Proto, [string]$c.Host) | Where-Object { $_ }) -join ' · ' }
+    $ti.Header = New-FlyHeader $g $col ([string]$c.Name) $Sub $cur
+    $ti.Tag = $c
+    $ti.ToolTip = (@([string]$c.Name, [string]$c.Host, $(if ($c.Username) { "Benutzer: $($c.Username)" }), "$($c.DocName) $($c.Path)") | Where-Object { $_ }) -join "`n"
+    return $ti
+}
+
+function Add-FlyChildren {
+    param($Items, [string]$Path)
+    $node = $script:FlyTree.Map[$Path]
+    if (-not $node) { return }
+    foreach ($fn in $node.Folders) {
+        $sub = if ($Path -eq '\') { "\$fn" } else { "$Path\$fn" }
+        [void]$Items.Add((New-FlyFolderItem $fn $sub))
+    }
+    foreach ($c in @($node.Conns | Sort-Object Name)) { [void]$Items.Add((New-FlyConnItem $c '')) }
+}
+
+function Initialize-ConnFlyout {
+    param($f)
+    $f.BtnFlyClose.Add_Click({ Hide-Flyout 'L' })
+    $f.TreeFly.AddHandler([System.Windows.Controls.TreeViewItem]::ExpandedEvent, [System.Windows.RoutedEventHandler] {
+        param($sender, $e)
+        $ti = $e.OriginalSource
+        if ($ti -is [System.Windows.Controls.TreeViewItem] -and $ti.Tag -is [hashtable] -and -not $ti.Tag.Filled) {
+            $ti.Tag.Filled = $true
+            $ti.Items.Clear()
+            Add-FlyChildren $ti.Items $ti.Tag.Path
+        }
+    })
+    $f.TreeFly.Add_PreviewMouseLeftButtonUp({
+        param($sender, $e)
+        if (Find-Ancestor $e.OriginalSource ([System.Windows.Controls.Primitives.ToggleButton])) { return }
+        $ti = Find-Ancestor $e.OriginalSource ([System.Windows.Controls.TreeViewItem])
+        if (-not $ti) { return }
+        if ($ti.Tag -is [hashtable]) { $ti.IsExpanded = -not $ti.IsExpanded; $e.Handled = $true; return }
+        if ($ti.Tag -and $ti.Tag.Kind -eq 'Conn') { $e.Handled = $true; Start-FlyConn $ti.Tag }
+    })
+    $f.TreeFly.Add_PreviewMouseRightButtonUp({
+        param($sender, $e)
+        $ti = Find-Ancestor $e.OriginalSource ([System.Windows.Controls.TreeViewItem])
+        if (-not $ti -or -not $ti.Tag -or $ti.Tag -is [hashtable]) { return }
+        $ti.IsSelected = $true
+        $e.Handled = $true
+        Show-FlyConnMenu $ti
+    })
+    $f.TreeFly.Add_PreviewKeyDown({
+        param($sender, $e)
+        $ti = $sender.SelectedItem
+        if ($e.Key -eq 'Return' -and $ti -and $ti.Tag -and $ti.Tag -isnot [hashtable] -and $ti.Tag.Kind -eq 'Conn') { $e.Handled = $true; Start-FlyConn $ti.Tag }
+    })
+    $f.CmbFlyDoc.Add_SelectionChanged({
+        if ($script:FlyBusy) { return }
+        $d = $script:Fly['L'].CmbFlyDoc.SelectedItem
+        if ($d) { $script:FlyDocKey = ''; Update-ConnTree $script:Fly['L'] ([string]$d.Key) }
+    })
+    $f.TxtFlySearch.Add_TextChanged({
+        $fl = $script:Fly['L']
+        $fl.TxtFlyPh.Visibility = if ($fl.TxtFlySearch.Text) { 'Collapsed' } else { 'Visible' }
+        $script:FlySearchTimer.Stop(); $script:FlySearchTimer.Start()
+    })
+    $f.TxtFlySearch.Add_PreviewKeyDown({
+        param($sender, $e)
+        $t = $script:Fly['L'].TreeFly
+        if ($e.Key -eq 'Down' -and $t.Items.Count) {
+            $first = $t.ItemContainerGenerator.ContainerFromIndex(0)
+            if ($first) { $first.IsSelected = $true; [void]$first.Focus() }
+            $e.Handled = $true
+        } elseif ($e.Key -eq 'Return') {
+            $e.Handled = $true
+            $hit = $null
+            foreach ($it in $t.Items) { if ($it.Tag -and $it.Tag -isnot [hashtable] -and $it.Tag.Kind -eq 'Conn') { $hit = $it.Tag; break } }
+            if ($hit) { Start-FlyConn $hit }
+        }
+    })
+}
+
+$script:FlySearchTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:FlySearchTimer.Interval = [TimeSpan]::FromMilliseconds(180)
+$script:FlySearchTimer.Add_Tick({
+    $script:FlySearchTimer.Stop()
+    if ($script:Fly.ContainsKey('L')) { $script:FlyDocKey = ''; Update-ConnTree $script:Fly['L'] $script:FlyCurDoc }
+})
+
+$script:FlyDocKey = ''
+$script:FlyCurDoc = ''
+$script:FlyBusy = $false
+function Update-ConnFlyout {
+    param($f)
+    $s = $script:ActiveSession
+    $want = if ($s -and $s.Conn.DocKey) { [string]$s.Conn.DocKey } else { [string]$script:DocKey }
+    $docs = Get-FlyDocs
+    $script:FlyBusy = $true
+    try {
+        $f.CmbFlyDoc.ItemsSource = $docs
+        $sel = $docs | Where-Object { $_.Key -eq $want } | Select-Object -First 1
+        if (-not $sel) { $sel = $docs | Select-Object -First 1 }
+        $f.CmbFlyDoc.SelectedItem = $sel
+    } finally { $script:FlyBusy = $false }
+    $f.TxtFlySub.Text = if ($s) { "Sitzung: $($s.Title)" } else { '' }
+    if ($sel) { Update-ConnTree $f ([string]$sel.Key) -Reveal } else { $f.TreeFly.Items.Clear(); $f.TxtFlyInfo.Text = 'Kein Royal-Dokument geladen.' }
+}
+
+function Update-ConnTree {
+    param($f, [string]$DocKey, [switch]$Reveal)
+    # Direkt zuweisen (nicht über eine Funktion), damit die Identität des Arrays erhalten bleibt
+    $conns = @()
+    if ($DocKey -and $script:DocCache.ContainsKey($DocKey)) { $conns = $script:DocCache[$DocKey].ConnEntries }
+    elseif (-not $DocKey -or $DocKey -eq $script:DocKey) { $conns = $script:ConnEntries }
+    $q = $f.TxtFlySearch.Text.Trim()
+    $sig = "$DocKey|$q|$([System.Runtime.CompilerServices.RuntimeHelpers]::GetHashCode($conns))"
+    $script:FlyCurDoc = $DocKey
+    if ($sig -ne $script:FlyDocKey) {
+        $script:FlyDocKey = $sig
+        $f.TreeFly.Items.Clear()
+        if ($q) {
+            $terms = @($q -split '\s+')
+            $n = 0; $max = 300
+            foreach ($c in @($conns)) {
+                if (-not $c -or -not (Test-Match ([string]$c.Search.All) $terms $false)) { continue }
+                if ($n -ge $max) { break }
+                [void]$f.TreeFly.Items.Add((New-FlyConnItem $c ("$($c.Host)   $($c.Path)".Trim())))
+                $n++
+            }
+            $f.TxtFlyInfo.Text = if ($n -ge $max) { "Erste $max Treffer – Suche verfeinern" } elseif ($n) { "$n Treffer · Enter = ersten verbinden" } else { 'Keine Treffer' }
+        } else {
+            $script:FlyTree = Build-FlyMap $conns
+            Add-FlyChildren $f.TreeFly.Items '\'
+            $f.TxtFlyInfo.Text = "$(@($conns).Count) Verbindungen · Klick = verbinden · Rechtsklick = Konto wählen, kopieren"
+        }
+    }
+    if ($Reveal -and -not $q) { Show-FlyCurrent $f }
+}
+
+# Ordnerkette der aktuellen Sitzung aufklappen und die Verbindung markieren
+function Show-FlyCurrent {
+    param($f)
+    $s = $script:ActiveSession
+    if (-not $s -or -not $s.Conn -or ([string]$s.Conn.DocKey -ne $script:FlyCurDoc)) { return }
+    $items = $f.TreeFly.Items
+    $path = ''
+    $target = $null
+    foreach ($seg in @(([string]$s.Conn.Path).Split('\') | Where-Object { $_ })) {
+        $path = "$path\$seg"
+        $hit = $null
+        foreach ($it in $items) { if ($it.Tag -is [hashtable] -and $it.Tag.Path -eq $path) { $hit = $it; break } }
+        if (-not $hit) { break }
+        $hit.IsExpanded = $true
+        $items = $hit.Items
+        $target = $hit
+    }
+    $key = Get-ConnKey $s.Conn
+    foreach ($it in $items) { if ($it.Tag -and $it.Tag -isnot [hashtable] -and (Get-ConnKey $it.Tag) -eq $key) { $target = $it; break } }
+    if ($target) {
+        $target.IsSelected = $true
+        $script:FlyRevealItem = $target
+        [void]$window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Loaded, [action] { try { $script:FlyRevealItem.BringIntoView() } catch { } })
+    }
+}
+
+function Start-FlyConn {
+    param($c, [switch]$Choose)
+    Hide-Flyout 'L'
+    if ($c.Proto -notin 'RDP', 'SSH', 'Web') { Show-SessionToast "$($c.Typ) kann nicht direkt gestartet werden"; return }
+    if (-not $c.Host) { Show-SessionToast "Für '$($c.Name)' ist kein Host hinterlegt"; return }
+    if ($c.DocKey) { $script:LoginDocKey = $c.DocKey }
+    if ($Choose -or $settings.AskLoginOnConnect) {
+        $login = Show-LoginChooser $c
+        if (-not $login) { return }
+    } else {
+        $login = Get-DefaultLogin $c
+    }
+    Invoke-ConnStart $c $login
+}
+
+function Show-FlyConnMenu {
+    param($ti)
+    $c = $ti.Tag
+    $cm = New-Object System.Windows.Controls.ContextMenu
+    $cm.Tag = $c
+    $canStart = $c.Proto -in 'RDP', 'SSH', 'Web'
+    [void]$cm.Items.Add((New-MenuItem 'Verbinden' { Start-FlyConn $this.Tag } $c $canStart))
+    [void]$cm.Items.Add((New-MenuItem 'Verbinden als … (Konto wählen)' { Start-FlyConn $this.Tag -Choose } $c $canStart))
+    [void]$cm.Items.Add((New-Object System.Windows.Controls.Separator))
+    [void]$cm.Items.Add((New-MenuItem 'Host kopieren' { [System.Windows.Clipboard]::SetText([string]$this.Tag.Host); Hide-Flyout 'L'; Show-SessionToast "Host kopiert: $($this.Tag.Host)" } $c ([bool]$c.Host)))
+    [void]$cm.Items.Add((New-MenuItem 'Benutzer kopieren' { Copy-FlyLogin $this.Tag 'User' } $c $true))
+    [void]$cm.Items.Add((New-MenuItem 'Passwort kopieren' { Copy-FlyLogin $this.Tag 'Pw' } $c $true))
+    $ti.ContextMenu = $cm
+    $cm.PlacementTarget = $ti
+    $cm.IsOpen = $true
+}
+
+function Copy-FlyLogin {
+    param($c, [string]$What)
+    Hide-Flyout 'L'
+    $l = Get-DefaultLogin $c
+    if ($What -eq 'User') {
+        if (-not $l.User) { Show-SessionToast 'Kein Benutzername hinterlegt'; return }
+        [System.Windows.Clipboard]::SetText([string]$l.User)
+        Show-SessionToast "Benutzer kopiert: $($l.User)"
+    } else {
+        if (-not $l.Password) { Show-SessionToast 'Kein Passwort hinterlegt'; return }
+        Copy-Secret ([string]$l.Password) $null
+        Show-SessionToast "Passwort ($($l.Label)) kopiert – wird in ${ClipboardClearSeconds} s geleert"
+    }
+}
+
+# ---- Rechtes Panel: Passwortsuche (Kundenordner, Dokument oder alle Kunden)
+function Get-AllCredEntries {
+    $all = New-Object System.Collections.ArrayList
+    foreach ($k in @($script:DocCache.Keys)) { $src = $script:DocCache[$k].Entries; if ($src) { [void]$all.AddRange([object[]]$src) } }
+    if ($script:Entries -and -not ($script:DocKey -and $script:DocCache.ContainsKey($script:DocKey))) { [void]$all.AddRange([object[]]$script:Entries) }
+    return [object[]]$all.ToArray()
+}
+
+# Kundenordner = oberster Ordner der Verbindung im Royal-Dokument (z. B. \Kunde bei einem Sammeldokument)
+function Get-SessionCustomerFolder {
+    $s = $script:ActiveSession
+    if (-not $s -or -not $s.Conn) { return '' }
+    $seg = @(([string]$s.Conn.Path).Split('\') | Where-Object { $_ })
+    if ($seg.Count) { return "\$($seg[0])" }
+    return ''
+}
+
+function Initialize-PwFlyout {
+    param($f)
+    $f.BtnPwClose.Add_Click({ Hide-Flyout 'R' })
+    $f.BtnScFolder.Add_Click({ $script:FlyScope = 'Folder'; $script:FlyScopeManual = $true; Update-PwFlyout $script:Fly['R'] })
+    $f.BtnScDoc.Add_Click({ $script:FlyScope = 'Doc'; $script:FlyScopeManual = $true; Update-PwFlyout $script:Fly['R'] })
+    $f.BtnScAll.Add_Click({ $script:FlyScope = 'All'; $script:FlyScopeManual = $true; Update-PwFlyout $script:Fly['R'] })
+    $f.TxtPwSearch.Add_TextChanged({
+        $fr = $script:Fly['R']
+        $fr.TxtPwPh.Visibility = if ($fr.TxtPwSearch.Text) { 'Collapsed' } else { 'Visible' }
+        $script:PwSearchTimer.Stop(); $script:PwSearchTimer.Start()
+    })
+    $f.TxtPwSearch.Add_PreviewKeyDown({
+        param($sender, $e)
+        $l = $script:Fly['R'].LstPw
+        if ($e.Key -eq 'Down' -and $l.SelectedIndex -lt $l.Items.Count - 1) { $l.SelectedIndex++; $l.ScrollIntoView($l.SelectedItem); $e.Handled = $true }
+        elseif ($e.Key -eq 'Up' -and $l.SelectedIndex -gt 0) { $l.SelectedIndex--; $l.ScrollIntoView($l.SelectedItem); $e.Handled = $true }
+        elseif ($e.Key -eq 'Return' -and $l.SelectedItem) {
+            $e.Handled = $true
+            $what = if ([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Shift) { 'User' } else { 'Pw' }
+            Copy-FlyCred $l.SelectedItem.Tag $what
+        }
+    })
+    $f.LstPw.Add_PreviewMouseLeftButtonUp({
+        param($sender, $e)
+        if (Find-Ancestor $e.OriginalSource ([System.Windows.Controls.Button])) { return }
+        $li = Find-Ancestor $e.OriginalSource ([System.Windows.Controls.ListBoxItem])
+        if ($li -and $li.Tag) { $e.Handled = $true; Copy-FlyCred $li.Tag 'Pw' }
+    })
+    $f.LstPw.Add_PreviewMouseRightButtonUp({
+        param($sender, $e)
+        $li = Find-Ancestor $e.OriginalSource ([System.Windows.Controls.ListBoxItem])
+        if ($li -and $li.Tag) { $e.Handled = $true; Copy-FlyCred $li.Tag 'User' }
+    })
+}
+
+$script:PwSearchTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:PwSearchTimer.Interval = [TimeSpan]::FromMilliseconds(160)
+$script:PwSearchTimer.Add_Tick({ $script:PwSearchTimer.Stop(); if ($script:Fly.ContainsKey('R')) { Update-PwFlyout $script:Fly['R'] } })
+
+function New-PwButton {
+    param([int]$Glyph, [string]$Tip, $Entry, [string]$What)
+    $b = New-Object System.Windows.Controls.Button
+    $b.Style = $window.FindResource('Ghost'); $b.Padding = '7,5'; $b.ToolTip = $Tip
+    $b.Tag = @{ E = $Entry; W = $What }
+    $t = New-Object System.Windows.Controls.TextBlock
+    $t.Text = [string][char]$Glyph; $t.FontFamily = $script:IconFont; $t.FontSize = 13
+    $b.Content = $t
+    $b.Add_Click({ param($sender, $e) $e.Handled = $true; Copy-FlyCred $sender.Tag.E $sender.Tag.W })
+    return $b
+}
+
+function New-PwItem {
+    param($e, [bool]$ShowDoc, [bool]$Assigned)
+    $li = New-Object System.Windows.Controls.ListBoxItem
+    $li.Padding = '6,5'; $li.Cursor = 'Hand'; $li.Tag = $e
+    $g = New-Object System.Windows.Controls.Grid
+    foreach ($w in 'Auto', '*', 'Auto') {
+        $cd = New-Object System.Windows.Controls.ColumnDefinition
+        $cd.Width = if ($w -eq '*') { New-Object System.Windows.GridLength 1, 'Star' } else { [System.Windows.GridLength]::Auto }
+        $g.ColumnDefinitions.Add($cd)
+    }
+    $ic = New-Object System.Windows.Controls.TextBlock
+    $ic.Text = if ($Assigned) { [string][char]0xE735 } else { [string][char]0xE8D7 }
+    $ic.FontFamily = $script:IconFont; $ic.FontSize = 14; $ic.Margin = '2,0,10,0'; $ic.VerticalAlignment = 'Center'
+    $ic.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'KeyIcon')
+    $tx = New-Object System.Windows.Controls.StackPanel
+    [System.Windows.Controls.Grid]::SetColumn($tx, 1)
+    $t1 = New-Object System.Windows.Controls.TextBlock
+    $t1.Text = [string]$e.Name; $t1.FontWeight = [System.Windows.FontWeights]::SemiBold; $t1.TextTrimming = 'CharacterEllipsis'
+    $t2 = New-Object System.Windows.Controls.TextBlock
+    $where = if ($ShowDoc -and $e.DocName) { "$((([string]$e.DocName) -split '[\\/]')[-1])  $($e.Path)" } else { [string]$e.Path }
+    $t2.Text = (@([string]$e.Username, $where) | Where-Object { $_ }) -join '   ·   '
+    $t2.FontSize = 11.5; $t2.TextTrimming = 'CharacterEllipsis'
+    $t2.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'Muted')
+    [void]$tx.Children.Add($t1); [void]$tx.Children.Add($t2)
+    $bp = New-Object System.Windows.Controls.StackPanel
+    $bp.Orientation = 'Horizontal'; $bp.VerticalAlignment = 'Center'
+    [System.Windows.Controls.Grid]::SetColumn($bp, 2)
+    [void]$bp.Children.Add((New-PwButton 0xE77B 'Benutzer kopieren (Rechtsklick / Umschalt+Enter)' $e 'User'))
+    [void]$bp.Children.Add((New-PwButton 0xE8C8 'Passwort kopieren (Klick / Enter)' $e 'Pw'))
+    if ($e.Url -and $settings.CredLinks) { [void]$bp.Children.Add((New-PwButton 0xE8A7 "Link öffnen: $($e.Url)" $e 'Link')) }
+    [void]$g.Children.Add($ic); [void]$g.Children.Add($tx); [void]$g.Children.Add($bp)
+    $li.Content = $g
+    $li.ToolTip = (@([string]$e.Name, $(if ($e.Username) { "Benutzer: $($e.Username)" }), "$($e.DocName) $($e.Path)", [string]$e.Description) | Where-Object { "$_".Trim() }) -join "`n"
+    return $li
+}
+
+function Update-PwFlyout {
+    param($f, [switch]$Reset)
+    $s = $script:ActiveSession
+    $folder = Get-SessionCustomerFolder
+    $docKey = if ($s -and $s.Conn.DocKey) { [string]$s.Conn.DocKey } else { [string]$script:DocKey }
+    if ($Reset -and -not $script:FlyScopeManual) {
+        # Sammeldokument (viele Kunden als Ordner in einem Dokument): nur den Kundenordner zeigen, sonst das ganze Dokument
+        $tops = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($e in @(Get-DocEntries $docKey)) { $seg = @(([string]$e.Path).Split('\') | Where-Object { $_ }); if ($seg.Count) { [void]$tops.Add($seg[0]) } }
+        $script:FlyScope = if ($folder -and $tops.Count -ge 6) { 'Folder' } else { 'Doc' }
+    }
+    if ($script:FlyScope -eq 'Folder' -and -not $folder) { $script:FlyScope = 'Doc' }
+    $f.BtnScFolder.IsEnabled = [bool]$folder
+    $f.TxtScFolder.Text = if ($folder) { $folder.TrimStart('\') } else { 'Kunde' }
+    $f.BtnScFolder.ToolTip = if ($folder) { "Nur Credentials im Ordner $folder" } else { 'Die Verbindung liegt in keinem Kundenordner' }
+    $on = $window.FindResource('TabOn'); $off = $window.FindResource('TabOff')
+    $f.BtnScFolder.Style = if ($script:FlyScope -eq 'Folder') { $on } else { $off }
+    $f.BtnScDoc.Style = if ($script:FlyScope -eq 'Doc') { $on } else { $off }
+    $f.BtnScAll.Style = if ($script:FlyScope -eq 'All') { $on } else { $off }
+    $docName = if ($s -and $s.Conn.DocName) { (([string]$s.Conn.DocName) -split '[\\/]')[-1] } else { [string]$script:DocName }
+    $f.TxtPwSub.Text = switch ($script:FlyScope) { 'Folder' { "$docName  $folder" } 'Doc' { $docName } default { "$($script:DocCache.Count) geladene Dokumente" } }
+
+    $src = if ($script:FlyScope -eq 'All') { Get-AllCredEntries } else { Get-DocEntries $docKey }
+    if ($script:FlyScope -eq 'Folder') {
+        $src = @($src | Where-Object { $_.Path -eq $folder -or ([string]$_.Path).StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase) })
+    }
+    $q = $f.TxtPwSearch.Text.Trim()
+    $terms = if ($q) { @($q -split '\s+') } else { @() }
+    $assigned = if ($s -and $s.Conn.Cred) { $s.Conn.Cred } else { $null }
+    $aKey = if ($assigned) { "$($assigned.Name)|$($assigned.Path)|$($assigned.Username)|$($assigned.Kind)" } else { '' }
+    $lst = $f.LstPw
+    $lst.Items.Clear()
+    $n = 0; $max = 200
+    if ($assigned -and -not $terms.Count) { [void]$lst.Items.Add((New-PwItem $assigned ($script:FlyScope -eq 'All') $true)); $n++ }
+    foreach ($e in @($src)) {
+        if (-not $e -or ($aKey -and -not $terms.Count -and "$($e.Name)|$($e.Path)|$($e.Username)|$($e.Kind)" -eq $aKey)) { continue }
+        if ($terms.Count -and -not (Test-Match ([string]$e.Search.All) $terms $false)) { continue }
+        if ($n -ge $max) { break }
+        [void]$lst.Items.Add((New-PwItem $e ($script:FlyScope -eq 'All') $false))
+        $n++
+    }
+    if ($lst.Items.Count) { $lst.SelectedIndex = 0 }
+    $f.TxtPwInfo.Text = if ($n -ge $max) { "Erste $max Treffer – Suche verfeinern" }
+                        elseif ($n) { "$n Credentials · Klick/Enter = Passwort · Rechtsklick/Umschalt+Enter = Benutzer" }
+                        else { 'Keine Treffer' }
+}
+
+function Copy-FlyCred {
+    param($e, [string]$What)
+    if (-not $e) { return }
+    Hide-Flyout 'R'
+    switch ($What) {
+        'User' {
+            if (-not $e.Username) { Show-SessionToast 'Kein Benutzername hinterlegt'; return }
+            [System.Windows.Clipboard]::SetText([string]$e.Username)
+            Show-SessionToast "Benutzer kopiert: $($e.Username)"
+        }
+        'Link' {
+            $url = ConvertTo-WebUrl $e.Url
+            if (-not $url) { Show-SessionToast 'Kein gültiger Web-Link'; return }
+            $pw = if ($settings.CredLinkCopyPassword) { ConvertTo-PlainText (Get-Prop $e.Source $e.PwProps) } else { '' }
+            if ($pw) { Copy-Secret $pw $null }
+            try { Start-Process $url } catch { Show-SessionToast "Link konnte nicht geöffnet werden"; return }
+            Show-SessionToast $(if ($pw) { 'Link geöffnet – Passwort in der Zwischenablage' } else { 'Link geöffnet' })
+        }
+        default {
+            $pw = ConvertTo-PlainText (Get-Prop $e.Source $e.PwProps)
+            if (-not $pw) { Show-SessionToast 'Kein Passwort gespeichert'; return }
+            Copy-Secret $pw $null
+            Show-SessionToast "Passwort '$($e.Name)' kopiert – wird in ${ClipboardClearSeconds} s geleert"
+            Write-Log "Passwort aus der Sitzung kopiert: $($e.Name)"
+        }
+    }
+}
+
+# ---- Ereignisse der Sitzungsoberfläche
+$ui.TabHome.Add_MouseLeftButtonUp({ Select-Session $null })
+$ui.TabHome.Add_MouseEnter({ if ($script:ActiveSession) { $ui.TabHome.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'Hover') } })
+$ui.TabHome.Add_MouseLeave({ Update-SessionTabs })
+$ui.BtnSessConns.Add_Click({ Show-Flyout 'L' })
+$ui.BtnSessPw.Add_Click({ Show-Flyout 'R' })
+$ui.BtnSessClose.Add_Click({ if ($script:ActiveSession) { Close-RdpSession $script:ActiveSession } })
+$ui.BtnSessReconnect.Add_Click({ if ($script:ActiveSession) { Restart-RdpSession $script:ActiveSession } })
+$ui.BtnSessFull.Add_Click({
+    $s = $script:ActiveSession
+    if ($s -and $s.State -eq 'Connected') { [void](Set-Ax $s.Ax.Ocx 'FullScreen' $true) }
+})
+# Rand kurz berühren (nicht nur darüberstreifen) klappt das Panel auf
+$script:EdgeSide = ''
+$script:EdgeTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:EdgeTimer.Interval = [TimeSpan]::FromMilliseconds(180)
+$script:EdgeTimer.Add_Tick({ $script:EdgeTimer.Stop(); if ($script:EdgeSide) { Show-Flyout $script:EdgeSide } })
+foreach ($edge in 'EdgeL', 'EdgeR') {
+    $ui[$edge].Add_MouseEnter({
+        param($sender, $e)
+        $sender.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'Accent')
+        $script:EdgeSide = if ($sender.Name -eq 'EdgeL') { 'L' } else { 'R' }
+        $script:EdgeTimer.Stop(); $script:EdgeTimer.Start()
+    })
+    $ui[$edge].Add_MouseLeave({
+        param($sender, $e)
+        $sender.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'Line')
+        $script:EdgeSide = ''; $script:EdgeTimer.Stop()
+    })
+    $ui[$edge].Add_MouseLeftButtonUp({ param($sender, $e) Show-Flyout $(if ($sender.Name -eq 'EdgeL') { 'L' } else { 'R' }) })
+}
+$ui.SessHosts.Add_SizeChanged({ $script:SessResizeTimer.Stop(); $script:SessResizeTimer.Start() })
+# Fenster verschoben, vergrößert oder minimiert: Panels schließen (sie hängen sonst in der Luft)
+$window.Add_LocationChanged({ Hide-Flyouts -Instant })
+$window.Add_SizeChanged({ Hide-Flyouts -Instant })
+$window.Add_StateChanged({ Hide-Flyouts -Instant })
+
 # ---------------------------------------------------------------- Events
 $ui.BtnList.Add_Click({
     try {
@@ -5676,10 +7155,16 @@ $ui.BtnConnCopyPw.Add_Click({ Copy-Password })
 $ui.CmbConnType.Add_SelectionChanged({ Update-View })
 $ui.ChkRdpFull.IsChecked  = [bool]$settings.RdpFullscreen
 $ui.ChkRdpMulti.IsChecked = [bool]$settings.RdpMultimon
-foreach ($cb in 'ChkRdpFull', 'ChkRdpMulti') {
+$ui.ChkRdpEmbed.IsChecked = [bool]$settings.RdpEmbedded
+# Vollbild / alle Monitore gelten nur für das normale Remotedesktop-Fenster
+function Update-RdpOptState { foreach ($n in 'ChkRdpFull', 'ChkRdpMulti') { $ui[$n].IsEnabled = -not $ui.ChkRdpEmbed.IsChecked } }
+Update-RdpOptState
+foreach ($cb in 'ChkRdpFull', 'ChkRdpMulti', 'ChkRdpEmbed') {
     $ui[$cb].Add_Click({
         $settings.RdpFullscreen = [bool]$ui.ChkRdpFull.IsChecked
         $settings.RdpMultimon   = [bool]$ui.ChkRdpMulti.IsChecked
+        $settings | Add-Member -NotePropertyName RdpEmbedded -NotePropertyValue ([bool]$ui.ChkRdpEmbed.IsChecked) -Force
+        Update-RdpOptState
         Save-Settings
     })
 }
@@ -5729,6 +7214,15 @@ $ui.HdrConn.Add_MouseLeftButtonUp({ Set-ConnExpanded ($ui.PnlConn.Visibility -ne
 $window.Add_SourceInitialized({ Set-TitleBarTheme })
 
 $window.Add_Closing({
+    param($sender, $e)
+    if ($script:Sessions.Count) {
+        $n = $script:Sessions.Count
+        $txt = if ($n -eq 1) { 'Es läuft noch 1 Sitzung' } else { "Es laufen noch $n Sitzungen" }
+        $r = [System.Windows.MessageBox]::Show("$txt. Beim Beenden wird getrennt – auf dem Server bleibt die Anmeldung bestehen.`n`nRoyalLauncher beenden?", 'RoyalLauncher', 'YesNo', 'Question')
+        if ("$r" -ne 'Yes') { $e.Cancel = $true; return }
+        Hide-Flyouts -Instant
+        Close-AllSessions
+    }
     if ($script:Pending) { Stop-ServerCall 'Beendet.' }
     if ($script:WartungWin) { try { $script:WartungWin.Close() } catch { } }
     Invoke-Cleanup -All
