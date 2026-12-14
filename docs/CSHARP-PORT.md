@@ -18,7 +18,7 @@ Projekt: `csharp/RoyalLauncher/RoyalLauncher.csproj`
 ## Phasen
 
 - [x] **Phase 1 – Grundgerüst:** Royal-Server-Anmeldung (inkl. MFA), Dokumentliste, Server-/lokale Dokumente öffnen, Index (Verbindungen, Credentials, Inline, Vererbung, "verwendet in"), Suche, Details, Benutzer/Passwort/Host kopieren, Links öffnen, Hell/Dunkel, Tastenkürzel
-- [ ] **Phase 2 – Verbinden:** RDP als Tabs (eingebettet) inkl. Seitenpanels, Sitzungsmenü, Eintippen; SSH/Web; Hauptadmin & Kontoauswahl
+- [x] **Phase 2 – Verbinden:** RDP als Tabs (eingebettet) inkl. Seitenpanels, Sitzungsmenü, Eintippen, Strg+Alt+Entf, Auflösung anpassen; mstsc als Rückfall; SSH/Web; Hauptadmin (gleiche Speicherung wie die PowerShell-Version) & Kontoauswahl
 - [ ] **Phase 3 – Komfort:** Favoriten/Kundenliste mit verschlüsseltem Zwischenspeicher, alle Kunden durchsuchen, Kachelansicht, eigene Gruppen, Symbole, Einstellungsdialog, Zoom
 - [ ] **Phase 4 – Wartung:** Wartungsfenster (WebView2) mit Geräte-Zuordnung
 - [ ] **Phase 5 – Umstieg:** .NET-Version wird Standard-Release, PowerShell-Version bleibt als Rückfall
