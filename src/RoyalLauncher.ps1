@@ -6530,7 +6530,8 @@ function Update-ConnFlyout {
     param($f)
     $s = $script:ActiveSession
     $want = if ($s -and $s.Conn.DocKey) { [string]$s.Conn.DocKey } else { [string]$script:DocKey }
-    $docs = Get-FlyDocs
+    # @(): bei nur einem Dokument liefert PowerShell sonst ein einzelnes Objekt statt einer Liste
+    $docs = [object[]]@(Get-FlyDocs)
     $script:FlyBusy = $true
     try {
         $f.CmbFlyDoc.ItemsSource = $docs
