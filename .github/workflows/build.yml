@@ -8,9 +8,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versionsnummer für einen manuellen Build (z. B. 2.0.0)'
+        description: 'Versionsnummer für einen manuellen Build (z. B. 3.0.2)'
         required: false
         default: ''
+      release:
+        description: 'Release v<Version> mit beiden ZIPs veröffentlichen'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -58,14 +63,17 @@ jobs:
           retention-days: 7
 
       - name: Release veröffentlichen
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || (github.event.inputs.release == 'true' && github.event.inputs.version != '')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
           files: RoyalLauncher-PowerShell-*.zip
           generate_release_notes: true
 
   # Native .NET-Version – das Standard-Release (RoyalLauncher-<Version>.zip)
   dotnet:
+    needs: build
     runs-on: windows-latest
     steps:
       - name: Code holen
@@ -109,7 +117,9 @@ jobs:
           Compress-Archive -Path dist-net\* -DestinationPath "RoyalLauncher-${{ steps.ver.outputs.version }}.zip" -Force
 
       - name: Release ergänzen
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || (github.event.inputs.release == 'true' && github.event.inputs.version != '')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
           files: RoyalLauncher-${{ steps.ver.outputs.version }}.zip

@@ -76,7 +76,7 @@ Benötigt die Microsoft Edge WebView2 Runtime (bei Windows 11 und aktuellem Wind
 
 1. Änderungen vornehmen (`csharp/RoyalLauncher/` – die .NET-Version; `src/` – PowerShell-Version und Wartungstool).
 2. **Doppelklick** auf `GitHub-Upload.command` (Mac) bzw. `GitHub-Upload.cmd` (Windows), kurz beschreiben, was geändert wurde.
-3. Auf GitHub unter **Releases → Draft a new release** einen Tag wie `v3.0.1` anlegen und veröffentlichen.
+3. Auf GitHub unter **Releases → Draft a new release** einen Tag wie `v3.0.1` anlegen und veröffentlichen – oder unter **Actions → EXE bauen → Run workflow** Version eintragen und *Release veröffentlichen* anhaken (legt Tag und Release selbst an).
 4. GitHub baut beide Versionen (Reiter **Actions**, ca. 3 Minuten) und hängt die ZIPs an das Release.
 
 ## Lokal bauen (Windows)
