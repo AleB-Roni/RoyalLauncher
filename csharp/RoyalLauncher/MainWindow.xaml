@@ -231,6 +231,16 @@
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
             <CheckBox x:Name="ChkAllDocs" Content="Alle Kunden" ToolTip="In allen geöffneten Dokumenten suchen" Visibility="Collapsed"/>
             <CheckBox x:Name="ChkFavOnly" Content="Nur ★" ToolTip="Nur markierte Verbindungen (Strg+D markiert)"/>
+            <Border x:Name="BrdViewGroups" Background="{DynamicResource FieldBg}" CornerRadius="9" Padding="3" Margin="0,0,8,0">
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="BtnViewRoyal" Style="{StaticResource TabOn}" Padding="9,5" ToolTip="Royal-Ordnerstruktur (Strg+G wechselt)">
+                  <TextBlock Text="&#xE8B7;" Style="{StaticResource Icon}" FontSize="13"/>
+                </Button>
+                <Button x:Name="BtnViewGroups" Style="{StaticResource TabOff}" Padding="9,5" ToolTip="Eigene Gruppen – per Drag &amp; Drop sortieren (Strg+G wechselt)">
+                  <TextBlock Text="&#xE8F1;" Style="{StaticResource Icon}" FontSize="13"/>
+                </Button>
+              </StackPanel>
+            </Border>
             <Border Background="{DynamicResource FieldBg}" CornerRadius="9" Padding="3" Margin="0,0,10,0">
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="BtnViewList" Style="{StaticResource TabOn}" Padding="9,5" ToolTip="Liste (Strg+L wechselt)">
@@ -334,6 +344,25 @@
                 <DataGridTextColumn Header="Verwendet" Binding="{Binding UsageCount}" Width="80"/>
               </DataGrid.Columns>
             </DataGrid>
+            <DockPanel x:Name="PnlGroups" Visibility="Collapsed">
+              <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,2,8,6">
+                <Button x:Name="BtnNewGroup" Style="{StaticResource Ghost}" Padding="8,4" ToolTip="Neue Gruppe">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE8F4;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,6,0"/>
+                    <TextBlock Text="Neue Gruppe"/>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="BtnImportFolders" Style="{StaticResource Ghost}" Padding="8,4" ToolTip="Royal-TS-Ordner als eigene Gruppen übernehmen">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE8B7;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,6,0"/>
+                    <TextBlock Text="Royal-Ordner übernehmen"/>
+                  </StackPanel>
+                </Button>
+                <TextBlock Text="Verbindungen und Gruppen per Drag &amp; Drop verschieben · Rechtsklick für mehr" Foreground="{DynamicResource Muted}"
+                           FontSize="11.5" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+              <TreeView x:Name="TreeGroups" Background="Transparent" AllowDrop="True" Margin="4,0,4,4"/>
+            </DockPanel>
             <DockPanel x:Name="PnlTiles" Visibility="Collapsed">
               <StackPanel DockPanel.Dock="Top" x:Name="PnlCrumbs" Orientation="Horizontal" Margin="8,2,8,6"/>
               <ListBox x:Name="LstTiles" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"

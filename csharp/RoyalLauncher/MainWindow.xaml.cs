@@ -60,6 +60,46 @@ namespace RoyalLauncher
             InitSessions();
             InitConnectPanel();
             InitHome();
+            InitGroups();
+            ApplyHotkeys();
+        }
+
+        // ---------------------------------------------------------------- Tastenkürzel (frei belegbar, Einstellungen)
+        readonly List<(KeyGesture Gesture, string Action)> _hotkeys = new List<(KeyGesture, string)>();
+
+        void ApplyHotkeys()
+        {
+            _hotkeys.Clear();
+            foreach (var h in Hotkeys.All)
+            {
+                var g = Hotkeys.Parse(Hotkeys.Get(_settings, h.Action));
+                if (g != null) _hotkeys.Add((g, h.Action));
+            }
+        }
+
+        void RunAction(string action)
+        {
+            switch (action)
+            {
+                case "Connect": ConnectSelected(false); break;
+                case "ConnectAs": ConnectSelected(true); break;
+                case "CopyUser": CopyUser(); break;
+                case "CopyPassword": CopyPassword(); break;
+                case "CopyHost": CopyHost(); break;
+                case "OpenLink": OpenLink(); break;
+                case "FocusSearch": TxtSearch.Focus(); TxtSearch.SelectAll(); break;
+                case "SwitchTab": SetTab(!_connTab); break;
+                case "ToggleFav": if (_connTab) ToggleConnFav(SelectedConns()); break;
+                case "ChangeIcon": if (_connTab) ChangeIcon(SelectedConns()); break;
+                case "ToggleLayout": SetLayout(_settings.ConnLayoutMode == "Tiles" ? "List" : "Tiles"); break;
+                case "ToggleGroups": SetConnView(CustomView ? "Royal" : "Custom"); break;
+                case "ZoomIn": StepZoom(1); break;
+                case "ZoomOut": StepZoom(-1); break;
+                case "ZoomReset": SetZoom(1.0); break;
+                case "ToggleTheme": ToggleTheme(); break;
+                case "OpenSettings": OpenSettings(); break;
+                case "OpenWartung": OpenWartung(); break;
+            }
         }
 
         void UpdateTitleBar() => NativeMethods.SetDarkTitleBar(new System.Windows.Interop.WindowInteropHelper(this).Handle, ThemeManager.Effective == "Dark");
@@ -324,6 +364,7 @@ namespace RoyalLauncher
                 TxtCount.Text = $"{list.Count} von {docs.Sum(d => d.Conns.Count)}";
                 if (list.Count > 0 && GridConn.SelectedIndex < 0) GridConn.SelectedIndex = 0;
                 if (TilesMode) UpdateTiles(list, terms.Length > 0 || favOnly, all);
+                if (GroupsMode) BuildGroupTree(list, terms.Length > 0 || favOnly);
             }
             else
             {
@@ -358,7 +399,8 @@ namespace RoyalLauncher
             if (_connTab && SelConn != null) ConnectSelected(false); else CopyPassword();
         }
 
-        ConnEntry SelConn => !_connTab ? null : TilesMode ? (LstTiles.SelectedItem as TileItem)?.Conn : GridConn.SelectedItem as ConnEntry;
+        ConnEntry SelConn => !_connTab ? null : TilesMode ? (LstTiles.SelectedItem as TileItem)?.Conn
+            : GroupsMode ? (TreeGroups.SelectedItem as TreeViewItem)?.Tag as ConnEntry : GridConn.SelectedItem as ConnEntry;
         CredEntry SelCred => _connTab ? SelConn?.Cred : GridCred.SelectedItem as CredEntry;
 
         void UpdateDetail()
@@ -456,6 +498,8 @@ namespace RoyalLauncher
         void UpdateThemeGlyph() => TxtThemeGlyph.Text = ThemeManager.Effective == "Dark" ? "" : "";
 
         void BtnTheme_Click(object sender, RoutedEventArgs e) => ToggleTheme();
+
+        void OpenWartung() => Toast("Das Wartungsfenster kommt in der .NET-Version mit Phase 4 – bis dahin die PowerShell-Version nutzen");
 
         void ToggleTheme()
         {
@@ -568,19 +612,10 @@ namespace RoyalLauncher
 
         void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
-            var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
-            var ctrlShift = Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift);
             if (_active != null && SessArea.Visibility == Visibility.Visible) return;   // Tastenkürzel gehören dann der Sitzung
-            if (ctrl && e.Key == Key.Return) { ConnectSelected(false); e.Handled = true; }
-            else if (ctrlShift && e.Key == Key.Return) { ConnectSelected(true); e.Handled = true; }
-            else if (ctrl && e.Key == Key.F) { TxtSearch.Focus(); TxtSearch.SelectAll(); e.Handled = true; }
-            else if (ctrl && e.Key == Key.B) { CopyUser(); e.Handled = true; }
-            else if (ctrl && e.Key == Key.P) { CopyPassword(); e.Handled = true; }
-            else if (ctrl && e.Key == Key.H) { CopyHost(); e.Handled = true; }
-            else if (ctrl && e.Key == Key.O) { OpenLink(); e.Handled = true; }
-            else if (ctrl && e.Key == Key.T) { SetTab(!_connTab); e.Handled = true; }
-            else if (ctrlShift && e.Key == Key.D) { ToggleTheme(); e.Handled = true; }
-            else if (e.Key == Key.Escape && TxtSearch.IsKeyboardFocused) { TxtSearch.Clear(); e.Handled = true; }
+            foreach (var h in _hotkeys)
+                if (h.Gesture.Matches(null, e)) { e.Handled = true; RunAction(h.Action); return; }
+            if (e.Key == Key.Escape && TxtSearch.IsKeyboardFocused) { TxtSearch.Clear(); e.Handled = true; }
             else if (e.Key == Key.Down && TxtSearch.IsKeyboardFocused)
             {
                 var g = _connTab ? GridConn : GridCred;

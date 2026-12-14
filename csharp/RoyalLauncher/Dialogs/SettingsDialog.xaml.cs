@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Windows.Input;
+using Newtonsoft.Json.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using RoyalLauncher.Core;
@@ -40,10 +43,62 @@ namespace RoyalLauncher.Dialogs
             Select(CmbTileCols, s.TileColumns.ToString());
             ChkAutoIcons.IsChecked = s.AutoIcons;
             BtnSave.Click += (a, e) => Save();
+            BuildHotkeys();
+        }
+
+        // ---- Tastenkürzel: Feld anklicken, Kombination drücken; Entf/Rücktaste = entfernen
+        readonly Dictionary<string, TextBox> _keyBoxes = new Dictionary<string, TextBox>();
+
+        void BuildHotkeys()
+        {
+            int row = 0;
+            foreach (var h in Hotkeys.All)
+            {
+                GridKeys.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var lbl = new TextBlock { Text = h.Label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 6) };
+                Grid.SetRow(lbl, row);
+                var tb = new TextBox { IsReadOnly = true, IsReadOnlyCaretVisible = false, Margin = new Thickness(0, 0, 6, 6), Cursor = Cursors.Hand };
+                tb.Tag = Hotkeys.Get(_s, h.Action);
+                tb.Text = Hotkeys.Display((string)tb.Tag);
+                tb.PreviewKeyDown += (s, e) =>
+                {
+                    e.Handled = true;
+                    var key = e.Key == Key.System ? e.SystemKey : e.Key;
+                    if (key == Key.Tab) { e.Handled = false; return; }
+                    if ((key == Key.Delete || key == Key.Back) && Keyboard.Modifiers == ModifierKeys.None) { tb.Tag = ""; tb.Text = Hotkeys.Display(""); CheckDuplicates(); return; }
+                    var text = Hotkeys.FromKey(key, Keyboard.Modifiers);
+                    if (text == null) return;
+                    tb.Tag = text;
+                    tb.Text = Hotkeys.Display(text);
+                    CheckDuplicates();
+                };
+                Grid.SetRow(tb, row); Grid.SetColumn(tb, 1);
+                var reset = new Button { Style = (Style)FindResource("Ghost"), Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0, 0, 0, 6), ToolTip = "Standard: " + Hotkeys.Display(h.Default) };
+                reset.Content = new TextBlock { Text = "\uE777", FontFamily = Sessions.Ui.IconFont, FontSize = 12 };
+                var def = h.Default;
+                reset.Click += (s, e) => { tb.Tag = def; tb.Text = Hotkeys.Display(def); CheckDuplicates(); };
+                Grid.SetRow(reset, row); Grid.SetColumn(reset, 2);
+                GridKeys.Children.Add(lbl); GridKeys.Children.Add(tb); GridKeys.Children.Add(reset);
+                _keyBoxes[h.Action] = tb;
+                row++;
+            }
+            BtnKeysDefault.Click += (s, e) =>
+            {
+                foreach (var h in Hotkeys.All) { _keyBoxes[h.Action].Tag = h.Default; _keyBoxes[h.Action].Text = Hotkeys.Display(h.Default); }
+                CheckDuplicates();
+            };
+        }
+
+        bool CheckDuplicates()
+        {
+            var dup = _keyBoxes.Where(k => (string)k.Value.Tag != "").GroupBy(k => ((string)k.Value.Tag).ToLowerInvariant()).FirstOrDefault(g => g.Count() > 1);
+            TxtKeyHint.Text = dup == null ? "" : $"{Hotkeys.Display((string)dup.First().Value.Tag)} ist doppelt belegt.";
+            return dup == null;
         }
 
         void Save()
         {
+            if (!CheckDuplicates()) return;   // nichts übernehmen, solange ein Kürzel doppelt belegt ist
             _s.Set("DefaultLogin", GetTag(CmbDefaultLogin) ?? "Main");
             _s.Set("AskLoginOnConnect", ChkAskLogin.IsChecked == true);
             _s.RdpEmbedded = ChkEmbed.IsChecked == true;
@@ -59,6 +114,9 @@ namespace RoyalLauncher.Dialogs
             if (double.TryParse(GetTag(CmbZoom), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z)) _s.Zoom = z;
             if (int.TryParse(GetTag(CmbTileCols), out var t)) _s.TileColumns = t;
             _s.AutoIcons = ChkAutoIcons.IsChecked == true;
+            var keys = new JObject();
+            foreach (var k in _keyBoxes) keys[k.Key] = (string)k.Value.Tag;
+            _s.Set("Hotkeys", keys);
             _s.Save();
             DialogResult = true;
         }

@@ -138,6 +138,7 @@ namespace RoyalLauncher
         List<ConnEntry> SelectedConns()
         {
             if (TilesMode) return LstTiles.SelectedItems.OfType<TileItem>().Where(t => t.Conn != null).Select(t => t.Conn).ToList();
+            if (GroupsMode) return (TreeGroups.SelectedItem as TreeViewItem)?.Tag is ConnEntry gc ? new List<ConnEntry> { gc } : new List<ConnEntry>();
             return GridConn.SelectedItems.OfType<ConnEntry>().ToList();
         }
 
@@ -196,11 +197,15 @@ namespace RoyalLauncher
 
         void UpdateLayoutMode()
         {
-            bool tiles = TilesMode;
+            bool tiles = TilesMode, groups = GroupsMode;
             BtnViewList.Style = (Style)FindResource(_settings.ConnLayoutMode == "Tiles" ? "TabOff" : "TabOn");
             BtnViewTiles.Style = (Style)FindResource(_settings.ConnLayoutMode == "Tiles" ? "TabOn" : "TabOff");
-            GridConn.Visibility = _connTab && !tiles ? Visibility.Visible : Visibility.Collapsed;
+            BtnViewRoyal.Style = (Style)FindResource(CustomView ? "TabOff" : "TabOn");
+            BtnViewGroups.Style = (Style)FindResource(CustomView ? "TabOn" : "TabOff");
+            BrdViewGroups.Visibility = _connTab && !tiles ? Visibility.Visible : Visibility.Collapsed;
+            GridConn.Visibility = _connTab && !tiles && !groups ? Visibility.Visible : Visibility.Collapsed;
             PnlTiles.Visibility = tiles ? Visibility.Visible : Visibility.Collapsed;
+            PnlGroups.Visibility = groups ? Visibility.Visible : Visibility.Collapsed;
             ApplyFilter();
         }
 
@@ -602,6 +607,7 @@ namespace RoyalLauncher
             UpdateTitleBar();
             SetZoom(_settings.Zoom, false);
             Resources["TileCols"] = _settings.TileColumns;
+            ApplyHotkeys();
             if (!_favs.DiskCacheEnabled) FavoriteStore.ClearCache();
             RedecorateAll();
             ApplyFilter();
@@ -614,13 +620,11 @@ namespace RoyalLauncher
             var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (!ctrl) return;
-            if (key == Key.D && _connTab) { ToggleConnFav(SelectedConns()); e.Handled = true; }
-            else if (key == Key.I && _connTab) { ChangeIcon(SelectedConns()); e.Handled = true; }
-            else if (key == Key.L) { SetLayout(_settings.ConnLayoutMode == "Tiles" ? "List" : "Tiles"); e.Handled = true; }
-            else if (key == Key.OemPlus || key == Key.Add) { StepZoom(1); e.Handled = true; }
-            else if (key == Key.OemMinus || key == Key.Subtract) { StepZoom(-1); e.Handled = true; }
-            else if (key == Key.D0 || key == Key.NumPad0) { SetZoom(1.0); e.Handled = true; }
-            else if (key == Key.OemComma) { OpenSettings(); e.Handled = true; }
+            if (e.Handled) return;
+            // Ziffernblock-Varianten für die Größe
+            if (key == Key.Add) { StepZoom(1); e.Handled = true; }
+            else if (key == Key.Subtract) { StepZoom(-1); e.Handled = true; }
+            else if (key == Key.NumPad0) { SetZoom(1.0); e.Handled = true; }
             else if (key >= Key.D1 && key <= Key.D9)
             {
                 var favs = _favs.All();
