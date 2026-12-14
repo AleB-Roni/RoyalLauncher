@@ -5579,7 +5579,7 @@ namespace RoyalLauncher {
             } catch { return ""; }
         }
 
-        public void Resize(int width, int height, int scale) {
+        public void SetResolution(int width, int height, int scale) {
             object ocx = GetOcx();
             ocx.GetType().InvokeMember("UpdateSessionDisplaySettings", BindingFlags.InvokeMethod, null, ocx,
                 new object[] { (uint)width, (uint)height, (uint)width, (uint)height, (uint)0, (uint)scale, (uint)100 });
@@ -5916,7 +5916,7 @@ function Update-SessionResolution {
     # Erst nach der Anmeldung lässt sich die Auflösung ändern
     if ($s.Ax.EventsAttached -and -not $s.Ax.LoginComplete) { $s.ResizeAt = [DateTime]::Now.AddSeconds(1.5); return }
     try {
-        try { $s.Ax.Resize($z.W, $z.H, $z.Scale) } catch { $s.Ax.Resize($z.W, $z.H, 100) }
+        try { $s.Ax.SetResolution($z.W, $z.H, $z.Scale) } catch { $s.Ax.SetResolution($z.W, $z.H, 100) }
         $s.SizeKey = $key
     } catch {
         $s.ResizeFails++
