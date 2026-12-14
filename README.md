@@ -28,6 +28,15 @@ Falls Windows die EXE blockiert: vor dem Entpacken Rechtsklick auf das ZIP → *
 
 **Umstieg von der PowerShell-Version:** nichts zu tun – beide Versionen nutzen dieselben Einstellungen (`%APPDATA%\RoyalLauncher\settings.json`), Kunden/Favoriten samt Zwischenspeicher, Hauptadmins, eigene Gruppen, Symbole, Tastenkürzel und die Daten des Wartungstools. Man kann beide parallel verwenden.
 
+## Updates
+
+RoyalLauncher sucht beim Start nach einer neuen Version. Gibt es eine, erscheint oben der Knopf **Update** – ein Klick lädt sie, ersetzt die Dateien im Programmordner und startet neu (laufende Sitzungen werden dabei getrennt). Manuell: *Einstellungen → Updates → Jetzt nach Updates suchen*.
+
+Da das Repository privat ist, braucht RoyalLauncher dafür einmalig ein GitHub-Token mit **nur Lesezugriff**:
+GitHub → *Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token* → *Repository access: Only select repositories* → `RoyalLauncher` → *Permissions: Contents = Read-only*. Das Token in den Einstellungen unter *Updates* eintragen – es wird DPAPI-verschlüsselt gespeichert.
+
+Der Programmordner muss beschreibbar sein (z. B. `Dokumente\RoyalLauncher`, nicht `C:\Programme`).
+
 ## Kunden, Suche, Gruppen
 
 - **Kundenliste links:** gemerkte Kunden (☆ merkt das aktuelle Dokument), Klick wechselt sofort, `Strg+1 … 9`. Kunden öffnen sich auch nach einem Neustart ohne Royal Server (verschlüsselter Zwischenspeicher). Rechtsklick: sortieren, neu laden, entfernen.

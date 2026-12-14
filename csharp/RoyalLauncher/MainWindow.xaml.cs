@@ -61,6 +61,7 @@ namespace RoyalLauncher
             InitConnectPanel();
             InitHome();
             InitGroups();
+            InitUpdates();
             ApplyHotkeys();
         }
 
@@ -115,6 +116,7 @@ namespace RoyalLauncher
                 SetStatus(_royal.MfaParam != null
                     ? $"Bereit. MFA wird unterstützt (Parameter -{_royal.MfaParam})."
                     : "Bereit. Passwort eingeben und Enter drücken (oder 'Anmelden & Liste laden').");
+                if (_updater.CheckOnStart) _ = CheckForUpdates(true);
                 await AskLoadFavoritesOnStart();
                 Log.Write($"RoyalLauncher {Version} (.NET) gestartet – Arbeitsordner verschlüsselt (EFS): {(SecureFiles.GetWorkDir() != null && SecureFiles.Encrypted ? "ja" : "nein")}");
             }
@@ -129,7 +131,7 @@ namespace RoyalLauncher
 
         void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
-            if (_sessions.Count > 0)
+            if (_sessions.Count > 0 && !_updating)
             {
                 var txt = _sessions.Count == 1 ? "Es läuft noch 1 Sitzung" : $"Es laufen noch {_sessions.Count} Sitzungen";
                 if (MessageBox.Show(this, txt + ". Beim Beenden wird getrennt – auf dem Server bleibt die Anmeldung bestehen.\n\nRoyalLauncher beenden?",

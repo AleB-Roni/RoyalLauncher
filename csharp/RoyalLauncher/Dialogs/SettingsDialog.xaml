@@ -63,6 +63,28 @@
         </Border>
         <Border Style="{StaticResource Card}" Margin="0,0,0,12">
           <StackPanel>
+            <TextBlock Text="Updates" Style="{StaticResource SectionTitle}"/>
+            <CheckBox x:Name="ChkUpdateCheck" Content="Beim Start nach einer neuen Version suchen" Margin="0,0,0,10"/>
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="260"/></Grid.ColumnDefinitions>
+              <TextBlock Text="GitHub-Repository" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="1" x:Name="TxtUpdateRepo"/>
+            </Grid>
+            <Grid Margin="0,0,0,6">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="260"/></Grid.ColumnDefinitions>
+              <TextBlock Text="GitHub-Token (privates Repository)" VerticalAlignment="Center"/>
+              <PasswordBox Grid.Column="1" x:Name="PwdUpdateToken"/>
+            </Grid>
+            <TextBlock x:Name="TxtTokenHint" Foreground="{DynamicResource Muted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"
+                       Text="Fine-grained Token mit nur Lesezugriff auf das Repository (Contents: Read-only). Wird DPAPI-verschlüsselt gespeichert. Leer lassen = unverändert."/>
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="BtnCheckNow" Content="Speichern und jetzt nach Updates suchen" Padding="10,5"/>
+              <Button x:Name="BtnTokenClear" Content="Token entfernen" Style="{StaticResource Ghost}" Padding="10,5" Margin="8,0,0,0"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+          <StackPanel>
             <TextBlock Text="Tastenkürzel" Style="{StaticResource SectionTitle}"/>
             <TextBlock Text="Feld anklicken und die neue Tastenkombination drücken. Entf oder Rücktaste entfernt das Kürzel."
                        Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"/>

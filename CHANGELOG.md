@@ -3,6 +3,7 @@
 ## 3.0.1
 - Wartungsfenster startet wieder (Fehler 0x8007000B): die App läuft jetzt als 64-Bit-Prozess und wählt den WebView2-Loader passend zur Architektur
 - Kachelansicht: Namen im Dunkelmodus gut lesbar
+- **Updates aus der App:** beim Start wird nach einer neuen Version gesucht; der Knopf „Update“ lädt sie, ersetzt die Dateien und startet neu. Für das private Repository wird einmalig ein GitHub-Token (nur Leserechte) in den Einstellungen hinterlegt
 
 ## 3.0.0
 - **RoyalLauncher ist jetzt eine native .NET-Anwendung** (WPF, .NET Framework 4.8) – deutlich schneller, weiterhin portabel ohne Installation

@@ -30,6 +30,9 @@
     <!-- Wartungsfenster: eingebetteter Edge (WebView2) – gleiche Version wie die PowerShell-Version -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4078.44" />
     <Reference Include="System.Security" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
   </ItemGroup>
 
   <ItemGroup>

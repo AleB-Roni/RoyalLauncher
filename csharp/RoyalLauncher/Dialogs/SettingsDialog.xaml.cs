@@ -13,6 +13,8 @@ namespace RoyalLauncher.Dialogs
     public partial class SettingsDialog : Window
     {
         readonly AppSettings _s;
+        bool _clearToken;
+        public bool CheckUpdatesNow { get; private set; }
 
         static void Select(ComboBox cb, string tag)
         {
@@ -43,6 +45,11 @@ namespace RoyalLauncher.Dialogs
             Select(CmbTileCols, s.TileColumns.ToString());
             ChkAutoIcons.IsChecked = s.AutoIcons;
             BtnSave.Click += (a, e) => Save();
+            ChkUpdateCheck.IsChecked = s.GetBool("UpdateCheck", true);
+            TxtUpdateRepo.Text = string.IsNullOrWhiteSpace(s.GetString("UpdateRepo")) ? "AleB-Roni/RoyalLauncher" : s.GetString("UpdateRepo");
+            if (!string.IsNullOrEmpty(s.GetString("UpdateToken"))) TxtTokenHint.Text = "Token ist gespeichert. " + TxtTokenHint.Text;
+            BtnTokenClear.Click += (a, e) => { _clearToken = true; PwdUpdateToken.Clear(); TxtTokenHint.Text = "Token wird beim Speichern entfernt."; };
+            BtnCheckNow.Click += (a, e) => { CheckUpdatesNow = true; Save(); };
             BuildHotkeys();
         }
 
@@ -114,6 +121,10 @@ namespace RoyalLauncher.Dialogs
             if (double.TryParse(GetTag(CmbZoom), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z)) _s.Zoom = z;
             if (int.TryParse(GetTag(CmbTileCols), out var t)) _s.TileColumns = t;
             _s.AutoIcons = ChkAutoIcons.IsChecked == true;
+            _s.Set("UpdateCheck", ChkUpdateCheck.IsChecked == true);
+            _s.Set("UpdateRepo", TxtUpdateRepo.Text.Trim());
+            if (_clearToken) _s.Set("UpdateToken", "");
+            if (PwdUpdateToken.SecurePassword.Length > 0) _s.Set("UpdateToken", Dpapi.Protect(Dpapi.Plain(PwdUpdateToken.SecurePassword)));
             var keys = new JObject();
             foreach (var k in _keyBoxes) keys[k.Key] = (string)k.Value.Tag;
             _s.Set("Hotkeys", keys);

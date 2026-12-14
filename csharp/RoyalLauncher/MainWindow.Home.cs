@@ -603,6 +603,7 @@ namespace RoyalLauncher
         {
             var dlg = new SettingsDialog(_settings) { Owner = this };
             if (dlg.ShowDialog() != true) return;
+            if (dlg.CheckUpdatesNow) _ = CheckForUpdates(false);
             ThemeManager.Apply(_settings.Theme);
             UpdateThemeGlyph();
             UpdateTitleBar();

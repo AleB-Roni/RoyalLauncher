@@ -56,6 +56,7 @@
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <Border Width="40" Height="40" CornerRadius="12" Background="{DynamicResource Accent}" Margin="0,0,12,0">
           <TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" HorizontalAlignment="Center"/>
@@ -66,13 +67,20 @@
           </StackPanel>
           <TextBlock x:Name="TxtDocTitle" Text="Kein Dokument geöffnet" Foreground="{DynamicResource Muted}"/>
         </StackPanel>
-        <Border Grid.Column="2" x:Name="PillConn" CornerRadius="14" Padding="12,5" Background="#22808080" VerticalAlignment="Center" Margin="0,0,14,0">
+        <Button Grid.Column="2" x:Name="BtnUpdate" Style="{StaticResource Primary}" Visibility="Collapsed" Margin="0,0,10,0" Padding="12,6" VerticalAlignment="Center"
+                HorizontalAlignment="Right" ToolTip="Neue Version installieren">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="&#xE896;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0"/>
+            <TextBlock x:Name="TxtUpdate" Text="Update"/>
+          </StackPanel>
+        </Button>
+        <Border Grid.Column="3" x:Name="PillConn" CornerRadius="14" Padding="12,5" Background="#22808080" VerticalAlignment="Center" Margin="0,0,14,0">
           <StackPanel Orientation="Horizontal">
             <Ellipse x:Name="DotConn" Width="9" Height="9" Fill="#9CA3AF" Margin="0,0,8,0" VerticalAlignment="Center"/>
             <TextBlock x:Name="TxtConn" Text="Nicht verbunden" FontSize="12"/>
           </StackPanel>
         </Border>
-        <Border Grid.Column="3" Style="{StaticResource Card}" Padding="3" CornerRadius="10" VerticalAlignment="Center">
+        <Border Grid.Column="4" Style="{StaticResource Card}" Padding="3" CornerRadius="10" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal">
             <Button x:Name="BtnZoomOut" Style="{StaticResource Ghost}" ToolTip="Verkleinern (Strg+Minus)">
               <TextBlock Text="&#xE71F;" Style="{StaticResource Icon}"/>
