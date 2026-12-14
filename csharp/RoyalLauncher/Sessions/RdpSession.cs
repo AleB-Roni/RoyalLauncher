@@ -28,6 +28,7 @@ namespace RoyalLauncher.Sessions
         public object Adv;
 
         public RdpHost Ax;
+        public System.Windows.Forms.Panel Panel;
         public System.Windows.Forms.Integration.WindowsFormsHost Wfh;
         public Grid Box;
 

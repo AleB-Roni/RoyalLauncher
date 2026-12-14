@@ -144,6 +144,20 @@ namespace RoyalLauncher.Sessions {
             t.Start();
             return true;
         }
+        // Strg+V in der Sitzung (z. B. nach dem Ablegen von Dateien)
+        public static void CtrlVAsync(int startDelay) {
+            IntPtr hkl = GetKeyboardLayout(0);
+            System.Threading.Thread t = new System.Threading.Thread(delegate() {
+                try {
+                    System.Threading.Thread.Sleep(startDelay);
+                    Key(0xA2, false, false, hkl); Key(0x56, false, false, hkl);
+                    Key(0x56, true, false, hkl); Key(0xA2, true, false, hkl);
+                } catch { }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
         // Strg+Alt+Ende = Strg+Alt+Entf in der Remotesitzung
         public static void CtrlAltEndAsync(int startDelay) {
             IntPtr hkl = GetKeyboardLayout(0);

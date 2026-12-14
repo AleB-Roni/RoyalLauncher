@@ -63,6 +63,7 @@ namespace RoyalLauncher
             BtnSessReconnect.Click += (s, e) => { if (_active != null) Reconnect(_active); };
             BtnSessFit.Click += (s, e) => { if (_active != null) RepairSize(_active); };
             BtnSessFull.Click += (s, e) => { if (_active?.IsConnected == true) SetAx(_active.Ax.Ocx, "FullScreen", true); };
+            BtnSessFiles.Click += (s, e) => { if (_active != null) SessionAction(_active, "SendFiles"); };
             BtnSessType.Click += (s, e) => { if (_active != null) SessionAction(_active, "TypeClip"); };
             BtnSessMore.Click += (s, e) => { if (_active != null) ShowSessionMenu(_active, BtnSessMore); };
             foreach (var edge in new[] { EdgeL, EdgeR })
@@ -148,8 +149,21 @@ namespace RoyalLauncher
                 Id = "s" + (++_sessSeq), Conn = c, Login = login, User = user, Pw = pw, HostName = host, Port = port,
                 Title = string.IsNullOrEmpty(c.Name) ? host : c.Name, Admin = ChkRdpAdmin.IsChecked == true,
             };
-            s.Ax = new RdpHost(clsid);
-            s.Wfh = new System.Windows.Forms.Integration.WindowsFormsHost { Child = s.Ax };
+            s.Ax = new RdpHost(clsid) { Dock = System.Windows.Forms.DockStyle.Fill };
+            // Dateien per Drag & Drop: das RDP-Fenster selbst nimmt nichts an, Windows reicht das Ablegen an dieses Panel weiter
+            var panel = new System.Windows.Forms.Panel { Dock = System.Windows.Forms.DockStyle.Fill, AllowDrop = true, BackColor = System.Drawing.Color.FromArgb(11, 13, 18) };
+            panel.Controls.Add(s.Ax);
+            System.Windows.Forms.DragEventHandler over = (a, e) =>
+                e.Effect = s.IsConnected && e.Data.GetDataPresent(System.Windows.Forms.DataFormats.FileDrop) ? System.Windows.Forms.DragDropEffects.Copy : System.Windows.Forms.DragDropEffects.None;
+            panel.DragEnter += over;
+            panel.DragOver += over;
+            panel.DragDrop += (a, e) =>
+            {
+                if (e.Data.GetData(System.Windows.Forms.DataFormats.FileDrop) is string[] files && files.Length > 0)
+                    Dispatcher.BeginInvoke(new Action(() => SendFilesToSession(s, files)));
+            };
+            s.Panel = panel;
+            s.Wfh = new System.Windows.Forms.Integration.WindowsFormsHost { Child = panel };
             s.Box = new Grid();
             s.Box.Children.Add(s.Wfh);
             BuildOverlay(s);
@@ -211,6 +225,7 @@ namespace RoyalLauncher
                 SetAx(adv, "allowBackgroundInput", 1);
                 SetAx(adv, "GrabFocusOnConnect", true);
                 if (s.Admin) SetAx(adv, "ConnectToAdministerServer", true);
+                if (_settings.GetBool("RdpRedirectDrives", false)) SetAx(adv, "RedirectDrives", true);
             }
             if (!string.IsNullOrEmpty(s.Pw)) ax.SetPassword(s.Pw);
             s.State = "Connecting"; s.Seen = false; s.Message = ""; s.ResizeFails = 0;
@@ -405,6 +420,7 @@ namespace RoyalLauncher
             SessHosts.Children.Remove(s.Box);
             try { s.Wfh.Child = null; } catch { }
             try { s.Ax.Dispose(); } catch { }
+            try { s.Panel?.Dispose(); } catch { }
             try { s.Wfh.Dispose(); } catch { }
             s.Pw = null;
             var tab = s.Tab;
@@ -482,7 +498,7 @@ namespace RoyalLauncher
             var cust = (s.Conn.DocName ?? "").Split('\\', '/').LastOrDefault() ?? "";
             TxtSessSub.Text = string.Join("   ·   ", new[] { s.Address, s.User, cust, state }.Where(x => !string.IsNullOrEmpty(x)));
             DotSess.Fill = s.TabDot.Fill;
-            BtnSessFull.IsEnabled = BtnSessType.IsEnabled = s.IsConnected;
+            BtnSessFull.IsEnabled = BtnSessType.IsEnabled = BtnSessFiles.IsEnabled = s.IsConnected;
         }
 
         // ---------------------------------------------------------------- Sitzungsmenü (wie in RDM)
@@ -501,6 +517,7 @@ namespace RoyalLauncher
             Add("Zwischenablage eintippen", "", "TypeClip", on);
             Add("Passwort der Sitzung eintippen", "", "TypePw", on && !string.IsNullOrEmpty(s.Pw));
             Add("Strg+Alt+Entf senden", "", "CAD", on, "Strg+Alt+Ende");
+            Add("Dateien senden …", "\uE8E5", "SendFiles", on, "oder hineinziehen");
             cm.Items.Add(new Separator());
             Add("Host kopieren", "", "CopyHost");
             Add("Benutzer kopieren", "", "CopyUser", !string.IsNullOrEmpty(s.User));
@@ -534,6 +551,10 @@ namespace RoyalLauncher
                     KeyTyper.CtrlAltEndAsync(350);
                     SessionToast("Strg+Alt+Entf gesendet");
                     break;
+                case "SendFiles":
+                    var ofd = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Dateien in die Sitzung senden" };
+                    if (ofd.ShowDialog(this) == true) SendFilesToSession(s, ofd.FileNames);
+                    break;
                 case "CopyHost": if (ClipboardGuard.SetText(s.HostName)) SessionToast("Host kopiert: " + s.HostName); break;
                 case "CopyUser": if (!string.IsNullOrEmpty(s.User) && ClipboardGuard.SetText(s.User)) SessionToast("Benutzer kopiert: " + s.User); break;
                 case "CopyPw": if (_clip.CopySecret(s.Pw, _settings.ClipboardClearSeconds)) SessionToast($"Passwort kopiert – wird in {_settings.ClipboardClearSeconds} s geleert"); break;
@@ -547,6 +568,29 @@ namespace RoyalLauncher
                 case "Close": CloseSession(s); break;
                 case "CloseOthers": foreach (var x in _sessions.ToArray()) if (x != s) CloseSession(x); SelectSession(s); break;
             }
+        }
+
+        // ---------------------------------------------------------------- Dateien in die Sitzung (Drag & Drop)
+        /// <summary>
+        /// Dateien über die Zwischenablage in die Sitzung kopieren (wie Kopieren/Einfügen in mstsc): Dateiliste in die Zwischenablage,
+        /// Sitzung fokussieren, Strg+V senden – sie landen im gerade aktiven Explorer-Fenster bzw. auf dem Desktop der Sitzung.
+        /// </summary>
+        void SendFilesToSession(RdpSession s, string[] files)
+        {
+            if (s == null || !s.IsConnected) { SessionToast("Keine verbundene Sitzung"); return; }
+            var list = new System.Collections.Specialized.StringCollection();
+            list.AddRange(files);
+            try { Clipboard.SetFileDropList(list); }
+            catch (Exception ex) { ShowError("Dateien konnten nicht übergeben werden:\n\n" + ex.Message); return; }
+            var names = files.Length == 1 ? $"'{System.IO.Path.GetFileName(files[0])}'" : $"{files.Length} Dateien";
+            Log.Write($"Dateien an Sitzung '{s.Title}': {files.Length}");
+            if (_settings.GetBool("DropAutoPaste", true))
+            {
+                if (!EnterSessionInput(s)) return;
+                KeyTyper.CtrlVAsync(500);
+                SessionToast($"{names} wird in die Sitzung eingefügt (Strg+V) – Ziel: aktives Explorer-Fenster bzw. Desktop");
+            }
+            else SessionToast($"{names} in der Zwischenablage – in der Sitzung mit Strg+V einfügen");
         }
 
         // ---------------------------------------------------------------- Eintippen (Tastatursimulation)

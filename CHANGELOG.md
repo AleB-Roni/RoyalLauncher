@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.0.2
+- Wartungsfenster: WebView2-Loader für 64 Bit (und ARM64) wird jetzt mitgeliefert – behebt endgültig den Fehler 0x8007000B
+- Dateien in die Sitzung: einfach in das Sitzungsfenster ziehen oder Knopf „Dateien senden …“ – die Dateien werden per Zwischenablage übertragen und in der Sitzung eingefügt (Strg+V, Ziel: aktives Explorer-Fenster bzw. Desktop)
+- Optional: lokale Laufwerke in RDP-Sitzungen einbinden (\\tsclient), Einstellung unter „Verbinden“
+
 ## 3.0.1
 - Wartungsfenster startet wieder (Fehler 0x8007000B): die App läuft jetzt als 64-Bit-Prozess und wählt den WebView2-Loader passend zur Architektur
 - Kachelansicht: Namen im Dunkelmodus gut lesbar

@@ -31,6 +31,8 @@
             <CheckBox x:Name="ChkAskLogin" Content="Vor jedem Verbinden fragen, mit welchem Konto" Margin="0,0,0,8"/>
             <CheckBox x:Name="ChkEmbed" Content="RDP im Launcher öffnen (Tabs)" Margin="0,0,0,8"/>
             <CheckBox x:Name="ChkAutoLogin" Content="RDP: Anmeldedaten automatisch übergeben" Margin="0,0,0,8"/>
+            <CheckBox x:Name="ChkDropPaste" Content="RDP: Hineingezogene Dateien automatisch einfügen (Strg+V in der Sitzung)" Margin="0,0,0,8"/>
+            <CheckBox x:Name="ChkDrives" Content="RDP: Lokale Laufwerke in die Sitzung einbinden (\\tsclient – ab dem nächsten Verbinden)" Margin="0,0,0,8"/>
             <CheckBox x:Name="ChkWebPw" Content="Web: Passwort beim Öffnen in die Zwischenablage kopieren" Margin="0,0,0,8"/>
             <CheckBox x:Name="ChkLinkPw" Content="Credential-Links: Passwort beim Öffnen in die Zwischenablage kopieren" Margin="0,0,0,10"/>
             <Grid Margin="0,0,0,8">

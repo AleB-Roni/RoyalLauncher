@@ -613,6 +613,9 @@
             <Button x:Name="BtnSessFull" Style="{StaticResource Ghost}" ToolTip="Vollbild (zurück mit der Verbindungsleiste oder Strg+Alt+Pause)">
               <TextBlock Text="&#xE740;" Style="{StaticResource Icon}"/>
             </Button>
+            <Button x:Name="BtnSessFiles" Style="{StaticResource Ghost}" ToolTip="Dateien in die Sitzung senden – oder einfach in das Sitzungsfenster ziehen">
+              <TextBlock Text="&#xE8E5;" Style="{StaticResource Icon}"/>
+            </Button>
             <Button x:Name="BtnSessType" Style="{StaticResource Ghost}" ToolTip="Zwischenablage eintippen – Text wird als Tastatureingabe gesendet (z. B. für Anmeldemasken)">
               <TextBlock Text="&#xE765;" Style="{StaticResource Icon}"/>
             </Button>

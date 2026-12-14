@@ -101,7 +101,9 @@ jobs:
           foreach ($f in 'RoyalLauncher.exe', 'RoyalLauncher.exe.config', 'wartung\Wartungstool.html', 'Microsoft.Web.WebView2.Wpf.dll') {
             if (-not (Test-Path (Join-Path dist-net $f))) { throw "Fehlt im Build: $f" }
           }
-          if (-not (Get-ChildItem dist-net -Recurse -Filter WebView2Loader.dll)) { throw 'Fehlt im Build: WebView2Loader.dll' }
+          foreach ($a in 'win-x64', 'win-x86', 'win-arm64') {
+            if (-not (Test-Path "dist-net\runtimes\$a\native\WebView2Loader.dll")) { throw "Fehlt im Build: runtimes\$a\native\WebView2Loader.dll" }
+          }
 
       - name: Royal-Module beilegen
         shell: powershell

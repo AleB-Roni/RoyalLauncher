@@ -31,6 +31,8 @@ namespace RoyalLauncher.Dialogs
             ChkAskLogin.IsChecked = s.AskLoginOnConnect;
             ChkEmbed.IsChecked = s.RdpEmbedded;
             ChkAutoLogin.IsChecked = s.RdpAutoLogin;
+            ChkDropPaste.IsChecked = s.GetBool("DropAutoPaste", true);
+            ChkDrives.IsChecked = s.GetBool("RdpRedirectDrives", false);
             ChkWebPw.IsChecked = s.WebCopyPassword;
             ChkLinkPw.IsChecked = s.CredLinkCopyPassword;
             Select(CmbSsh, s.SshClient);
@@ -110,6 +112,8 @@ namespace RoyalLauncher.Dialogs
             _s.Set("AskLoginOnConnect", ChkAskLogin.IsChecked == true);
             _s.RdpEmbedded = ChkEmbed.IsChecked == true;
             _s.Set("RdpAutoLogin", ChkAutoLogin.IsChecked == true);
+            _s.Set("DropAutoPaste", ChkDropPaste.IsChecked == true);
+            _s.Set("RdpRedirectDrives", ChkDrives.IsChecked == true);
             _s.Set("WebCopyPassword", ChkWebPw.IsChecked == true);
             _s.Set("CredLinkCopyPassword", ChkLinkPw.IsChecked == true);
             _s.Set("SshClient", GetTag(CmbSsh) ?? "Auto");
