@@ -1,0 +1,24 @@
+# Umbau auf C# (.NET)
+
+Ziel: RoyalLauncher als native .NET-Anwendung – deutlich schneller als PowerShell, weiterhin **portabel** (ZIP entpacken, starten, nichts installieren).
+
+## Technik
+
+| Thema | Lösung |
+|---|---|
+| Laufzeit | .NET Framework 4.8 (in Windows 10/11 enthalten) – keine Installation, kleine EXE |
+| Oberfläche | WPF, Farben/Stile aus der PowerShell-Version (`Themes/Theme.xaml`) |
+| Royal-Dokumente & Royal Server | vorerst über die offiziellen Royal-PowerShell-Module, aber **in-process** aus C# (eigener Runspace im Hintergrund). Index, Suche und Oberfläche laufen nativ. Später ggf. direkter Zugriff auf die Royal-.NET-Bibliotheken. |
+| Einstellungen | dieselbe `%APPDATA%\RoyalLauncher\settings.json` – PowerShell- und .NET-Version können parallel genutzt werden |
+| Sicherheit | wie bisher: EFS-Arbeitsordner, Überschreiben vor dem Löschen, Zwischenablage wird geleert, keine Passwörter im Protokoll |
+| Build | GitHub Actions baut beide Versionen; Release-Tags hängen zusätzlich `RoyalLauncher-NET-<Version>-Vorschau.zip` an |
+
+Projekt: `csharp/RoyalLauncher/RoyalLauncher.csproj`
+
+## Phasen
+
+- [x] **Phase 1 – Grundgerüst:** Royal-Server-Anmeldung (inkl. MFA), Dokumentliste, Server-/lokale Dokumente öffnen, Index (Verbindungen, Credentials, Inline, Vererbung, "verwendet in"), Suche, Details, Benutzer/Passwort/Host kopieren, Links öffnen, Hell/Dunkel, Tastenkürzel
+- [ ] **Phase 2 – Verbinden:** RDP als Tabs (eingebettet) inkl. Seitenpanels, Sitzungsmenü, Eintippen; SSH/Web; Hauptadmin & Kontoauswahl
+- [ ] **Phase 3 – Komfort:** Favoriten/Kundenliste mit verschlüsseltem Zwischenspeicher, alle Kunden durchsuchen, Kachelansicht, eigene Gruppen, Symbole, Einstellungsdialog, Zoom
+- [ ] **Phase 4 – Wartung:** Wartungsfenster (WebView2) mit Geräte-Zuordnung
+- [ ] **Phase 5 – Umstieg:** .NET-Version wird Standard-Release, PowerShell-Version bleibt als Rückfall

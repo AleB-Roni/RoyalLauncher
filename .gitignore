@@ -14,3 +14,8 @@ lib/
 # Systemdateien
 .DS_Store
 Thumbs.db
+
+# .NET-Build
+csharp/**/bin/
+csharp/**/obj/
+dist-net/

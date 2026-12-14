@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- RoyalLauncher als native .NET-Anwendung (WPF, .NET Framework 4.8 – in Windows 10/11 enthalten, keine Installation nötig) -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>RoyalLauncher</AssemblyName>
+    <RootNamespace>RoyalLauncher</RootNamespace>
+    <ApplicationIcon>..\..\assets\RoyalLauncher.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <Product>RoyalLauncher</Product>
+    <Company>AleB-Roni</Company>
+    <Description>Verbindungen und Credentials aus Royal TS / Royal Server starten</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Referenzassemblies: .NET Framework 4.8 und Windows PowerShell 5.1 (zur Laufzeit aus Windows) -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.PowerShell.5.1.ReferenceAssemblies" Version="1.0.0" PrivateAssets="all" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <Reference Include="System.Security" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\..\assets\RoyalLauncher.ico" Link="RoyalLauncher.ico" />
+  </ItemGroup>
+
+</Project>

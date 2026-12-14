@@ -63,3 +63,48 @@ jobs:
         with:
           files: RoyalLauncher-*.zip
           generate_release_notes: true
+
+  # Neue native .NET-Version (Vorschau) – wird parallel zur PowerShell-Version gebaut
+  dotnet:
+    runs-on: windows-latest
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v4
+
+      - name: Version bestimmen
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq 'tag') {
+            $v = "${{ github.ref_name }}".TrimStart('v','V')
+          } elseif ("${{ github.event.inputs.version }}") {
+            $v = "${{ github.event.inputs.version }}".TrimStart('v','V')
+          } else {
+            $v = "0.0.${{ github.run_number }}"
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: .NET-Version bauen
+        shell: pwsh
+        run: |
+          dotnet build csharp/RoyalLauncher/RoyalLauncher.csproj -c Release -p:Version=${{ steps.ver.outputs.version }} -o dist-net
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist-net | Format-Table Name, Length
+
+      - name: Royal-Module beilegen
+        shell: powershell
+        run: |
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          if (-not (Get-PackageProvider -ListAvailable -Name NuGet -ErrorAction SilentlyContinue)) {
+            Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Scope CurrentUser -Force | Out-Null
+          }
+          New-Item -ItemType Directory -Path dist-net\Modules -Force | Out-Null
+          foreach ($m in 'RoyalServer.PowerShell', 'RoyalDocument.PowerShell') { Save-Module -Name $m -Path dist-net\Modules -Repository PSGallery -Force }
+          Remove-Item dist-net\*.pdb -ErrorAction SilentlyContinue
+          Compress-Archive -Path dist-net\* -DestinationPath "RoyalLauncher-NET-${{ steps.ver.outputs.version }}-Vorschau.zip" -Force
+
+      - name: Release ergänzen
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: RoyalLauncher-NET-*.zip

@@ -1,0 +1,74 @@
+using System.Collections.Generic;
+
+namespace RoyalLauncher.Royal
+{
+    public sealed class ServerDoc
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public override string ToString() => Name;
+    }
+
+    public sealed class Usage
+    {
+        public string Name { get; set; }
+        public string Typ { get; set; }
+        public string Host { get; set; }
+        public string Pfad { get; set; }
+        public string Via { get; set; }
+    }
+
+    /// <summary>Credential (eigenes Objekt) oder Inline-Anmeldung einer Verbindung/eines Ordners.</summary>
+    public sealed class CredEntry
+    {
+        public string Kind { get; set; }            // Credential | Inline
+        public string Name { get; set; }
+        public string Username { get; set; }
+        public string Path { get; set; }
+        public string Description { get; set; }
+        public string Url { get; set; }
+        public string HasPassword { get; set; }
+        public int UsageCount { get; set; }
+        public List<Usage> Usages { get; } = new List<Usage>();
+        public object Source { get; set; }
+        public string PwProp { get; set; }
+        public string SearchAll { get; set; }
+        public string DocKey { get; set; }
+        public string DocName { get; set; }
+
+        public string GetPassword() => Props.Plain(Props.Get(Source, PwProp));
+    }
+
+    public sealed class ConnEntry
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Proto { get; set; }           // RDP | SSH | Web | VNC | Andere
+        public string Typ { get; set; }
+        public string Host { get; set; }
+        public int Port { get; set; }
+        public string Path { get; set; }
+        public string Description { get; set; }
+        public CredEntry Cred { get; set; }
+        public string Username { get; set; }
+        public string CredName { get; set; }
+        public string CredVia { get; set; }
+        public object Source { get; set; }
+        public string SearchAll { get; set; }
+        public string DocKey { get; set; }
+        public string DocName { get; set; }
+        public string ProtoGlyph => Proto == "RDP" ? "" : Proto == "SSH" ? "" : Proto == "Web" ? "" : "";
+    }
+
+    public sealed class DocIndex
+    {
+        public string Key { get; set; }
+        public string Name { get; set; }
+        public object Doc { get; set; }
+        public object Store { get; set; }
+        public List<CredEntry> Creds { get; } = new List<CredEntry>();
+        public List<ConnEntry> Conns { get; } = new List<ConnEntry>();
+        public int ObjectCount { get; set; }
+        public long IndexMs { get; set; }
+    }
+}

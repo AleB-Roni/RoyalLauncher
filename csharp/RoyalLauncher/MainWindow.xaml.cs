@@ -1,0 +1,422 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using RoyalLauncher.Core;
+using RoyalLauncher.Royal;
+
+namespace RoyalLauncher
+{
+    public partial class MainWindow : Window
+    {
+        readonly AppSettings _settings = AppSettings.Load();
+        readonly RoyalBridge _royal = new RoyalBridge();
+        readonly ClipboardGuard _clip = new ClipboardGuard();
+        readonly DispatcherTimer _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        readonly DispatcherTimer _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
+        Task _royalInit;
+        CancellationTokenSource _cts;
+        DocIndex _doc;
+        bool _connTab = true;
+
+        public static string Version => Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+
+        public MainWindow()
+        {
+            InitializeComponent();
+            Title = $"RoyalLauncher {Version} (.NET-Vorschau)";
+            ThemeManager.Apply(_settings.Theme);
+            UpdateThemeGlyph();
+
+            TxtServer.Text = _settings.RoyalServer;
+            TxtPort.Text = _settings.Port.ToString();
+            ChkSsl.IsChecked = _settings.UseSsl;
+            TxtUser.Text = string.IsNullOrEmpty(_settings.UserName) ? $"{Environment.UserDomainName}\\{Environment.UserName}" : _settings.UserName;
+            if (_settings.LastTab == "Cred") SetTab(false);
+
+            _searchTimer.Tick += (s, e) => { _searchTimer.Stop(); ApplyFilter(); };
+            _toastTimer.Tick += (s, e) => { _toastTimer.Stop(); Fade(BrdToast, 0, 250); };
+            _clip.Status += t => SetStatus(t);
+            PreviewKeyDown += OnPreviewKeyDown;
+            Loaded += OnLoaded;
+            Closing += OnClosing;
+        }
+
+        async void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            SetStatus("Lade Royal-Module …");
+            if (!string.IsNullOrEmpty(_settings.RoyalServer)) PwdServer.Focus();
+            _royalInit = _royal.InitAsync();
+            try
+            {
+                await _royalInit;
+                SetStatus(_royal.MfaParam != null
+                    ? $"Bereit. MFA wird unterstützt (Parameter -{_royal.MfaParam})."
+                    : "Bereit. Passwort eingeben und Enter drücken (oder 'Anmelden & Liste laden').");
+                Log.Write($"RoyalLauncher {Version} (.NET) gestartet – Arbeitsordner verschlüsselt (EFS): {(SecureFiles.GetWorkDir() != null && SecureFiles.Encrypted ? "ja" : "nein")}");
+            }
+            catch (Exception ex)
+            {
+                var msg = Log.Inner(ex);
+                Log.Write("Royal-Module nicht geladen: " + msg);
+                ShowError("Die Royal-PowerShell-Module konnten nicht geladen werden:\n\n" + msg +
+                          "\n\nDer Ordner 'Modules' aus dem ZIP muss neben RoyalLauncher.exe liegen.");
+            }
+        }
+
+        void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            _cts?.Cancel();
+            _clip.ClearIfOurs();
+            SaveServerFields();
+            if (_doc != null) _royal.CloseDocument(_doc.Doc);
+            _royal.Dispose();
+        }
+
+        // ---------------------------------------------------------------- Status, Rückmeldung, Fehler
+        void SetStatus(string text) => TxtStatus.Text = text;
+
+        void Toast(string text)
+        {
+            TxtToast.Text = text;
+            Fade(BrdToast, 1, 180);
+            _toastTimer.Stop(); _toastTimer.Start();
+        }
+
+        static void Fade(UIElement el, double to, int ms)
+        {
+            var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+            el.BeginAnimation(OpacityProperty, a);
+        }
+
+        void ShowError(string message)
+        {
+            SetStatus("Fehler: " + message.Split('\n')[0]);
+            Log.Write("FEHLER: " + message);
+            MessageBox.Show(this, message, "RoyalLauncher – Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+
+        void SetBusy(bool busy, string label = null)
+        {
+            BtnList.IsEnabled = BtnOpen.IsEnabled = BtnLocal.IsEnabled = !busy;
+            BtnCancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            PrgBusy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            Cursor = busy ? Cursors.AppStarting : null;
+            if (label != null) SetStatus(label);
+        }
+
+        void SetConnection(string state, string text)
+        {
+            string color = state == "ok" ? "#22C55E" : state == "busy" ? "#F59E0B" : state == "error" ? "#EF4444" : "#9CA3AF";
+            string bg = state == "ok" ? "#3322C55E" : state == "busy" ? "#33F59E0B" : state == "error" ? "#33EF4444" : "#22808080";
+            DotConn.Fill = ThemeManager.MakeBrush(color);
+            PillConn.Background = ThemeManager.MakeBrush(bg);
+            TxtConn.Text = text;
+        }
+
+        // ---------------------------------------------------------------- Royal Server
+        void SaveServerFields()
+        {
+            _settings.RoyalServer = TxtServer.Text.Trim();
+            if (int.TryParse(TxtPort.Text.Trim(), out var port)) _settings.Port = port;
+            _settings.UseSsl = ChkSsl.IsChecked == true;
+            _settings.UserName = TxtUser.Text.Trim();
+            _settings.Save();
+        }
+
+        ServerLogin ReadLogin()
+        {
+            var server = TxtServer.Text.Trim();
+            if (server == "") throw new Exception("Bitte den Royal Server angeben.");
+            if (!int.TryParse(TxtPort.Text.Trim(), out var port)) throw new Exception("Ungültiger Port.");
+            var user = TxtUser.Text.Trim();
+            if (user == "") throw new Exception("Bitte Benutzername für den Royal Server angeben (DOMÄNE\\benutzer).");
+            if (PwdServer.SecurePassword.Length == 0) throw new Exception("Bitte Passwort für den Royal Server eingeben.");
+            var mfa = TxtMfa.Text.Replace(" ", "").Trim();
+            if (mfa != "" && !System.Text.RegularExpressions.Regex.IsMatch(mfa, @"^\d{6,8}$")) throw new Exception("Der MFA-Code muss aus 6 Ziffern bestehen.");
+            TxtMfa.Clear();   // TOTP-Codes sind einmalig gültig
+            SaveServerFields();
+            return new ServerLogin
+            {
+                Server = server, Port = port, UseSsl = ChkSsl.IsChecked == true, DestinationHost = _settings.DestinationHost,
+                User = user, Password = PwdServer.SecurePassword.Copy(), Mfa = mfa == "" ? null : mfa, TimeoutSeconds = _settings.ServerTimeoutSeconds,
+            };
+        }
+
+        async Task<bool> EnsureRoyal()
+        {
+            if (_royalInit == null) return false;
+            try { await _royalInit; return true; }
+            catch (Exception ex) { ShowError("Royal-Module nicht verfügbar:\n\n" + Log.Inner(ex)); return false; }
+        }
+
+        void PwdServer_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Return && BtnList.IsEnabled) BtnList_Click(BtnList, new RoutedEventArgs());
+        }
+
+        async void BtnList_Click(object sender, RoutedEventArgs e)
+        {
+            ServerLogin login;
+            try { login = ReadLogin(); } catch (Exception ex) { ShowError(ex.Message); return; }
+            if (!await EnsureRoyal()) return;
+            _cts = new CancellationTokenSource();
+            SetBusy(true, "Lade Dokumentliste vom Royal Server …");
+            SetConnection("busy", $"Verbinde mit {login.Server} …");
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var docs = await _royal.GetDocumentListAsync(login, _cts.Token);
+                CmbDoc.ItemsSource = docs;
+                CmbDoc.SelectedItem = docs.FirstOrDefault(d => d.Id == _settings.DocumentId) ?? docs.FirstOrDefault();
+                SetConnection("ok", $"Verbunden · {login.Server}");
+                SetStatus($"{docs.Count} Dokumente verfügbar – Dokument wählen und 'Öffnen' klicken ({sw.Elapsed.TotalSeconds:0.0} s).");
+                Log.Write($"GetDocumentList: {docs.Count} Dokumente, {sw.ElapsedMilliseconds} ms");
+                CmbDoc.Focus();
+            }
+            catch (OperationCanceledException) { SetConnection("idle", "Nicht verbunden"); SetStatus("Abgebrochen."); }
+            catch (Exception ex) { SetConnection("error", "Fehler bei der Verbindung"); ShowError(Log.Inner(ex)); }
+            finally { SetBusy(false); }
+        }
+
+        void BtnCancel_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
+
+        async void BtnOpen_Click(object sender, RoutedEventArgs e)
+        {
+            if (!(CmbDoc.SelectedItem is ServerDoc d)) { ShowError("Bitte zuerst 'Anmelden & Liste laden' und ein Dokument wählen."); return; }
+            ServerLogin login;
+            try { login = ReadLogin(); } catch (Exception ex) { ShowError(ex.Message); return; }
+            if (!await EnsureRoyal()) return;
+            _cts = new CancellationTokenSource();
+            SetBusy(true, $"Lade '{d.Name}' vom Royal Server …");
+            try
+            {
+                var bytes = await _royal.LoadDocumentAsync(login, d, _cts.Token);
+                Log.Write($"Dokumentinhalt: {bytes.Length} Bytes empfangen");
+                _settings.DocumentId = d.Id; _settings.Save();
+                SetStatus($"Öffne '{d.Name}' ({bytes.Length / 1024} KB) …");
+                var opened = await _royal.OpenBytesAsync(bytes, PwdDoc.SecurePassword.Copy());
+                Array.Clear(bytes, 0, bytes.Length);
+                await ShowDocument(opened.Store, opened.Doc, "srv:" + d.Id, d.Name);
+            }
+            catch (OperationCanceledException) { SetStatus("Abgebrochen."); }
+            catch (Exception ex) { ShowError(Log.Inner(ex)); }
+            finally { SetBusy(false); }
+        }
+
+        async void BtnLocal_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Royal TS-Dokumente (*.rtsz)|*.rtsz|Alle Dateien (*.*)|*.*", Title = "Royal-Dokument öffnen" };
+            if (dlg.ShowDialog(this) != true) return;
+            if (!await EnsureRoyal()) return;
+            SetBusy(true, $"Öffne '{dlg.FileName}' …");
+            try
+            {
+                var opened = await _royal.OpenFileAsync(dlg.FileName, PwdDoc.SecurePassword.Copy());
+                await ShowDocument(opened.Store, opened.Doc, "file:" + dlg.FileName, System.IO.Path.GetFileName(dlg.FileName) + " (lokal)");
+            }
+            catch (Exception ex) { ShowError(Log.Inner(ex)); }
+            finally { SetBusy(false); }
+        }
+
+        async Task ShowDocument(object store, object doc, string key, string name)
+        {
+            SetStatus($"Indiziere '{name}' …");
+            var idx = await _royal.Batch(() => new Indexer(_royal).Build(doc, key, name));
+            idx.Store = store;
+            var old = _doc;
+            _doc = idx;
+            if (old != null && old.Doc != doc) _ = Task.Run(() => _royal.CloseDocument(old.Doc));
+            TxtDocTitle.Text = name;
+            TxtEmpty.Visibility = Visibility.Collapsed;
+            ApplyFilter();
+            SetStatus($"'{name}': {idx.Conns.Count} Verbindungen, {idx.Creds.Count} Credentials ({idx.ObjectCount} Objekte, Index {idx.IndexMs} ms).");
+            TxtSearch.Focus();
+        }
+
+        // ---------------------------------------------------------------- Suche & Listen
+        void TxtSearch_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            TxtPlaceholder.Visibility = TxtSearch.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+            _searchTimer.Stop(); _searchTimer.Start();
+        }
+
+        static bool Match(string hay, string[] terms)
+        {
+            hay = hay ?? "";
+            foreach (var t in terms) if (hay.IndexOf(t, StringComparison.OrdinalIgnoreCase) < 0) return false;
+            return true;
+        }
+
+        void ApplyFilter()
+        {
+            if (_doc == null) return;
+            var terms = TxtSearch.Text.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (_connTab)
+            {
+                var list = _doc.Conns.Where(c => Match(c.SearchAll, terms)).OrderBy(c => c.Path, StringComparer.CurrentCultureIgnoreCase).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+                GridConn.ItemsSource = list;
+                TxtCount.Text = $"{list.Count} von {_doc.Conns.Count}";
+                if (list.Count > 0 && GridConn.SelectedIndex < 0) GridConn.SelectedIndex = 0;
+            }
+            else
+            {
+                var list = _doc.Creds.Where(c => Match(c.SearchAll, terms)).OrderBy(c => c.Path, StringComparer.CurrentCultureIgnoreCase).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+                GridCred.ItemsSource = list;
+                TxtCount.Text = $"{list.Count} von {_doc.Creds.Count}";
+                if (list.Count > 0 && GridCred.SelectedIndex < 0) GridCred.SelectedIndex = 0;
+            }
+            UpdateDetail();
+        }
+
+        void SetTab(bool conn)
+        {
+            _connTab = conn;
+            TabConn.Style = (Style)FindResource(conn ? "TabOn" : "TabOff");
+            TabCred.Style = (Style)FindResource(conn ? "TabOff" : "TabOn");
+            GridConn.Visibility = conn ? Visibility.Visible : Visibility.Collapsed;
+            GridCred.Visibility = conn ? Visibility.Collapsed : Visibility.Visible;
+            _settings.LastTab = conn ? "Conn" : "Cred";
+            ApplyFilter();
+            UpdateDetail();
+        }
+
+        void TabConn_Click(object sender, RoutedEventArgs e) => SetTab(true);
+        void TabCred_Click(object sender, RoutedEventArgs e) => SetTab(false);
+        void Grid_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateDetail();
+
+        void Grid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton == MouseButton.Left) CopyPassword();
+        }
+
+        ConnEntry SelConn => _connTab ? GridConn.SelectedItem as ConnEntry : null;
+        CredEntry SelCred => _connTab ? (GridConn.SelectedItem as ConnEntry)?.Cred : GridCred.SelectedItem as CredEntry;
+
+        void UpdateDetail()
+        {
+            object sel = _connTab ? GridConn.SelectedItem : GridCred.SelectedItem;
+            if (sel == null) { PnlDetail.Visibility = Visibility.Collapsed; TxtDetailEmpty.Visibility = Visibility.Visible; return; }
+            PnlDetail.Visibility = Visibility.Visible; TxtDetailEmpty.Visibility = Visibility.Collapsed;
+            if (sel is ConnEntry c)
+            {
+                TxtDetailIcon.Text = c.ProtoGlyph;
+                TxtDetailName.Text = c.Name;
+                TxtDetailPath.Text = $"{c.Typ} · {c.Path}";
+                PnlHost.Visibility = Visibility.Visible;
+                TxtDetailHost.Text = c.Port > 0 ? $"{c.Host}  (Port {c.Port})" : c.Host;
+                TxtDetailUser.Text = c.Username;
+                TxtDetailVia.Text = c.Cred != null ? $"Anmeldung: {c.CredName} ({c.CredVia})" : "Keine Anmeldedaten zugeordnet.";
+                TxtDetailDesc.Text = c.Description;
+                var link = c.Proto == "Web" ? c.Host : c.Cred?.Url;
+                PnlLink.Visibility = string.IsNullOrEmpty(link) ? Visibility.Collapsed : Visibility.Visible;
+                TxtDetailLink.Text = link;
+            }
+            else if (sel is CredEntry r)
+            {
+                TxtDetailIcon.Text = "";
+                TxtDetailName.Text = r.Name;
+                TxtDetailPath.Text = r.Path;
+                PnlHost.Visibility = Visibility.Collapsed;
+                TxtDetailUser.Text = r.Username;
+                TxtDetailVia.Text = r.UsageCount > 0 ? $"Verwendet in {r.UsageCount} Objekt(en): " + string.Join(", ", r.Usages.Take(6).Select(u => u.Name)) + (r.UsageCount > 6 ? " …" : "") : "Nicht verwendet.";
+                TxtDetailDesc.Text = r.Description;
+                PnlLink.Visibility = string.IsNullOrEmpty(r.Url) ? Visibility.Collapsed : Visibility.Visible;
+                TxtDetailLink.Text = r.Url;
+            }
+        }
+
+        // ---------------------------------------------------------------- Kopieren & Links
+        void CopyUser()
+        {
+            var user = _connTab ? SelConn?.Username : SelCred?.Username;
+            if (string.IsNullOrEmpty(user)) { SetStatus("Kein Benutzername hinterlegt."); return; }
+            if (ClipboardGuard.SetText(user)) Toast($"Benutzername kopiert: {user}");
+        }
+
+        void CopyPassword()
+        {
+            var cred = SelCred;
+            if (cred == null) { SetStatus(_connTab ? "Für diese Verbindung sind keine Anmeldedaten hinterlegt." : "Kein Credential ausgewählt."); return; }
+            string pw;
+            try { pw = cred.GetPassword(); } catch (Exception ex) { ShowError("Passwort nicht lesbar:\n\n" + Log.Inner(ex)); return; }
+            if (string.IsNullOrEmpty(pw)) { SetStatus("Kein Passwort gespeichert (oder nicht lesbar – Dokument-Passwort korrekt?)."); return; }
+            var sec = _settings.ClipboardClearSeconds;
+            if (_clip.CopySecret(pw, sec)) Toast($"Passwort kopiert – wird in {sec} s gelöscht");
+        }
+
+        void CopyHost()
+        {
+            var c = SelConn;
+            if (c == null || string.IsNullOrEmpty(c.Host)) { SetStatus("Keine Verbindung mit Host ausgewählt."); return; }
+            if (ClipboardGuard.SetText(c.Host)) Toast($"Host kopiert: {c.Host}");
+        }
+
+        /// <summary>Nur echte Web-Adressen öffnen – keine Dateipfade oder Programme aus den Dokumentdaten.</summary>
+        public static string ToWebUrl(string value)
+        {
+            var url = (value ?? "").Trim();
+            if (url == "") return null;
+            if (!System.Text.RegularExpressions.Regex.IsMatch(url, "^[a-z][a-z0-9+\\-.]*://", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) url = "https://" + url;
+            return Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https") ? u.AbsoluteUri : null;
+        }
+
+        void OpenLink()
+        {
+            var url = ToWebUrl(TxtDetailLink.Text);
+            if (PnlLink.Visibility != Visibility.Visible || url == null) { SetStatus("Kein gültiger Web-Link (nur http/https)."); return; }
+            string pw = null;
+            try { pw = SelCred?.GetPassword(); } catch { }
+            if (!string.IsNullOrEmpty(pw)) _clip.CopySecret(pw, _settings.ClipboardClearSeconds);
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception ex) { ShowError($"Link konnte nicht geöffnet werden:\n\n{url}\n\n{ex.Message}"); return; }
+            Toast(string.IsNullOrEmpty(pw) ? $"Geöffnet: {url}" : "Link geöffnet – Passwort in der Zwischenablage");
+        }
+
+        void BtnCopyUser_Click(object sender, RoutedEventArgs e) => CopyUser();
+        void BtnCopyPw_Click(object sender, RoutedEventArgs e) => CopyPassword();
+        void BtnCopyHost_Click(object sender, RoutedEventArgs e) => CopyHost();
+        void BtnOpenLink_Click(object sender, RoutedEventArgs e) => OpenLink();
+
+        // ---------------------------------------------------------------- Theme & Tastatur
+        void UpdateThemeGlyph() => TxtThemeGlyph.Text = ThemeManager.Effective == "Dark" ? "" : "";
+
+        void BtnTheme_Click(object sender, RoutedEventArgs e) => ToggleTheme();
+
+        void ToggleTheme()
+        {
+            var next = ThemeManager.Effective == "Dark" ? "Light" : "Dark";
+            ThemeManager.Apply(next);
+            _settings.Theme = next; _settings.Save();
+            UpdateThemeGlyph();
+        }
+
+        void OnPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+            var ctrlShift = Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift);
+            if (ctrl && e.Key == Key.F) { TxtSearch.Focus(); TxtSearch.SelectAll(); e.Handled = true; }
+            else if (ctrl && e.Key == Key.B) { CopyUser(); e.Handled = true; }
+            else if (ctrl && e.Key == Key.P) { CopyPassword(); e.Handled = true; }
+            else if (ctrl && e.Key == Key.H) { CopyHost(); e.Handled = true; }
+            else if (ctrl && e.Key == Key.O) { OpenLink(); e.Handled = true; }
+            else if (ctrl && e.Key == Key.T) { SetTab(!_connTab); e.Handled = true; }
+            else if (ctrlShift && e.Key == Key.D) { ToggleTheme(); e.Handled = true; }
+            else if (e.Key == Key.Escape && TxtSearch.IsKeyboardFocused) { TxtSearch.Clear(); e.Handled = true; }
+            else if (e.Key == Key.Down && TxtSearch.IsKeyboardFocused)
+            {
+                var g = _connTab ? GridConn : GridCred;
+                if (g.Items.Count > 0) { g.SelectedIndex = Math.Max(0, g.SelectedIndex); g.Focus(); e.Handled = true; }
+            }
+        }
+    }
+}

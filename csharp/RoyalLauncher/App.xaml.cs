@@ -1,0 +1,26 @@
+using System;
+using System.Windows;
+using System.Windows.Threading;
+using RoyalLauncher.Core;
+
+namespace RoyalLauncher
+{
+    public partial class App : Application
+    {
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            DispatcherUnhandledException += OnUnhandled;
+            AppDomain.CurrentDomain.UnhandledException += (s, a) => Log.Write("UNBEHANDELT: " + a.ExceptionObject);
+            SecureFiles.CleanUp();
+            base.OnStartup(e);
+        }
+
+        void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
+        {
+            e.Handled = true;
+            Log.Write("UNBEHANDELT: " + e.Exception);
+            MessageBox.Show("Unerwarteter Fehler:\n\n" + Log.Inner(e.Exception) + "\n\nDetails im Protokoll: " + Log.FilePath,
+                "RoyalLauncher – Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+}
