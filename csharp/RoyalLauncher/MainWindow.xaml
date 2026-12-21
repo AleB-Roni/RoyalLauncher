@@ -309,7 +309,7 @@
           <Grid>
             <DataGrid x:Name="GridConn" SelectionChanged="Grid_SelectionChanged" MouseDoubleClick="Grid_MouseDoubleClick" SelectionMode="Extended">
               <DataGrid.Columns>
-                <DataGridTemplateColumn Header="" Width="30">
+                <DataGridTemplateColumn Header="★" Width="42" MinWidth="42" SortMemberPath="IsFav">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBlock Text="{Binding StarGlyph}" Opacity="{Binding StarOpacity}" FontFamily="{StaticResource IconFont}" Foreground="#F59E0B"
@@ -317,10 +317,10 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="" Width="40">
+                <DataGridTemplateColumn Header="Kat." Width="62" MinWidth="58" SortMemberPath="IconLabel">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <Border Width="26" Height="24" CornerRadius="6" Background="{Binding IconBg}">
+                      <Border Width="26" Height="24" CornerRadius="6" Background="{Binding IconBg}" ToolTip="{Binding IconLabel}" HorizontalAlignment="Left">
                         <TextBlock Text="{Binding IconGlyph}" FontFamily="{StaticResource IconFont}" Foreground="{Binding IconBrush}" FontSize="13"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Border>

@@ -61,6 +61,7 @@ namespace RoyalLauncher
             InitConnectPanel();
             InitHome();
             InitGroups();
+            GridConn.Sorting += OnGridConnSorting;
             InitUpdates();
             ApplyHotkeys();
         }
@@ -365,6 +366,7 @@ namespace RoyalLauncher
                 bool favOnly = ChkFavOnly.IsChecked == true;
                 var list = docs.SelectMany(d => d.Conns).Where(c => (!favOnly || c.IsFav) && Match(c.SearchAll, terms))
                     .OrderByDescending(c => c.IsFav).ThenBy(c => all ? c.DocShort : "", cmp).ThenBy(c => c.Path, cmp).ThenBy(c => c.Name, cmp).ToList();
+                list = SortConns(list);
                 GridConn.ItemsSource = list;
                 TxtCount.Text = $"{list.Count} von {docs.Sum(d => d.Conns.Count)}";
                 if (list.Count > 0 && GridConn.SelectedIndex < 0) GridConn.SelectedIndex = 0;
@@ -380,6 +382,48 @@ namespace RoyalLauncher
                 if (list.Count > 0 && GridCred.SelectedIndex < 0) GridCred.SelectedIndex = 0;
             }
             UpdateDetail();
+        }
+
+        // ---------------------------------------------------------------- Sortierung der Verbindungen (Spaltenkopf anklicken: auf-, absteigend, aus)
+        string SortMember => _settings.GetString("ConnSortColumn", "");
+        bool SortDesc => _settings.GetString("ConnSortDir", "Asc") == "Desc";
+
+        static object SortValue(ConnEntry c, string member)
+        {
+            switch (member)
+            {
+                case "IsFav": return c.IsFav ? 0 : 1;
+                case "IconLabel": return c.IconLabel ?? "";
+                case "Typ": return c.Typ ?? "";
+                case "Host": return c.Host ?? "";
+                case "Username": return c.Username ?? "";
+                case "Path": return c.Path ?? "";
+                case "DocShort": return c.DocShort ?? "";
+                default: return c.Name ?? "";
+            }
+        }
+
+        List<ConnEntry> SortConns(List<ConnEntry> list)
+        {
+            var m = SortMember;
+            foreach (var col in GridConn.Columns)
+                col.SortDirection = m != "" && col.SortMemberPath == m ? (SortDesc ? System.ComponentModel.ListSortDirection.Descending : System.ComponentModel.ListSortDirection.Ascending) : (System.ComponentModel.ListSortDirection?)null;
+            if (m == "") return list;
+            var cmp = Comparer<object>.Create((a, b) => a is string sa && b is string sb ? StringComparer.CurrentCultureIgnoreCase.Compare(sa, sb) : Comparer<object>.Default.Compare(a, b));
+            var sorted = SortDesc ? list.OrderByDescending(c => SortValue(c, m), cmp) : list.OrderBy(c => SortValue(c, m), cmp);
+            return sorted.ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+
+        void OnGridConnSorting(object sender, DataGridSortingEventArgs e)
+        {
+            e.Handled = true;
+            var m = e.Column.SortMemberPath;
+            if (string.IsNullOrEmpty(m)) return;
+            if (SortMember != m) { _settings.Set("ConnSortColumn", m); _settings.Set("ConnSortDir", "Asc"); }
+            else if (!SortDesc) _settings.Set("ConnSortDir", "Desc");
+            else { _settings.Set("ConnSortColumn", ""); _settings.Set("ConnSortDir", "Asc"); }   // dritter Klick: Standard (★ oben, dann Pfad)
+            _settings.Save();
+            ApplyFilter();
         }
 
         void SetTab(bool conn)

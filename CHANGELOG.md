@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.1.1
+- Verbindungsliste: Favoriten-Stern und Symbol werden nicht mehr abgeschnitten (breitere Spalten), Kategorie des Symbols als Tooltip
+- Sortieren nach Symbol/Kategorie (Spalte „Kat.“) und allen anderen Spalten; Klick auf den Spaltenkopf: aufsteigend → absteigend → Standard. Die Sortierung bleibt beim Suchen und nach dem Neustart erhalten und gilt auch in der Kachelansicht
+
 ## 3.1.0
 - **TOTP (2FA):** Ist bei einem Credential ein TOTP-Geheimnis hinterlegt (TOTP-Feld oder `otpauth://`-Link in Beschreibung/Notizen), zeigt RoyalLauncher den aktuellen Code mit Restzeit an – kopieren per Knopf oder `Strg+Umschalt+P`, Spalte „TOTP“ in der Credential-Liste, im Passwort-Panel der Sitzung kopieren (Klick) oder eintippen (Rechtsklick)
 - **Mehrere Konten pro Verbindung:** unter „Anmelden als“ eigene Konten hinzufügen (oder ein Credential des Dokuments übernehmen), per Dropdown wechseln; die letzte Wahl wird pro Verbindung gemerkt. Passwörter DPAPI-verschlüsselt

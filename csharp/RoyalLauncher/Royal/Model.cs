@@ -67,6 +67,7 @@ namespace RoyalLauncher.Royal
         public string DocName { get; set; }
         // ---- Darstellung (Symbol, Favorit) – wird von der Oberfläche gesetzt
         public string IconKey { get; set; }
+        public string IconLabel { get; set; }
         public string IconGlyph { get; set; }
         public System.Windows.Media.Brush IconBrush { get; set; }
         public System.Windows.Media.Brush IconBg { get; set; }

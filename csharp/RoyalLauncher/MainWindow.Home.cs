@@ -124,6 +124,7 @@ namespace RoyalLauncher
             if (string.IsNullOrEmpty(key) || key.StartsWith("file:")) key = _settings.AutoIcons ? Icons.AutoKey(c) : c.Proto == "SSH" ? "linux" : c.Proto == "Web" ? "web" : "server";
             var ic = Icons.Get(key);
             c.IconKey = ic.Key;
+            c.IconLabel = ic.Label;
             c.IconGlyph = ic.GlyphText;
             c.IconBrush = ThemeManager.MakeBrush(ic.Color);
             c.IconBg = ThemeManager.MakeBrush("#22" + ic.Color.Substring(1));
@@ -256,11 +257,12 @@ namespace RoyalLauncher
                         var name = rest.Split('\\')[0];
                         sub[name] = (sub.TryGetValue(name, out var n) ? n : 0) + 1;
                     }
-                    var here = doc.Conns.Where(c => string.Equals(string.IsNullOrEmpty(c.Path) ? "\\" : c.Path, _tilePath, StringComparison.OrdinalIgnoreCase)).ToList();
+                    var here = SortConns(doc.Conns.Where(c => string.Equals(string.IsNullOrEmpty(c.Path) ? "\\" : c.Path, _tilePath, StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(c => c.Name, cmp).ToList());
                     // markierte Verbindungen zuerst, dann Ordner, dann der Rest
-                    items.AddRange(here.Where(c => c.IsFav).OrderBy(c => c.Name, cmp).Select(c => ConnTile(c, false)));
+                    items.AddRange(here.Where(c => c.IsFav).Select(c => ConnTile(c, false)));
                     items.AddRange(sub.OrderBy(k => k.Key, cmp).Select(k => FolderTile(k.Key, prefix + k.Key, doc, k.Value)));
-                    items.AddRange(here.Where(c => !c.IsFav).OrderBy(c => c.Name, cmp).Select(c => ConnTile(c, false)));
+                    items.AddRange(here.Where(c => !c.IsFav).Select(c => ConnTile(c, false)));
                 }
             }
             LstTiles.ItemsSource = items;
