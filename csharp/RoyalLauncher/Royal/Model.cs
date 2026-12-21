@@ -40,6 +40,11 @@ namespace RoyalLauncher.Royal
         public string DocShort => (DocName ?? "").Split('\\', '/').LastOrDefault() ?? "";
 
         public string GetPassword() => Props.Plain(Props.Get(Source, PwProp));
+
+        /// <summary>TOTP-Geheimnis (falls im Credential hinterlegt) – nur im Arbeitsspeicher.</summary>
+        public Core.TotpSpec Totp { get; set; }
+        public bool HasTotp => Totp != null;
+        public string TotpMark => Totp != null ? "ja" : "";
     }
 
     public sealed class ConnEntry

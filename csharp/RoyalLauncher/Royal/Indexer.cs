@@ -117,6 +117,44 @@ namespace RoyalLauncher.Royal
             return list;
         }
 
+        // ---- TOTP: Royal speichert das Geheimnis je nach Version in eigenen Feldern; dazu otpauth://-Links in Beschreibung/Notizen
+        static readonly Regex TotpName = new Regex("(?i)totp|onetime|one_time|(^|[^a-z])otp|otp(secret|key|seed)");
+        static readonly Regex NoteName = new Regex("(?i)description|note|comment|custom");
+        static readonly HashSet<Type> LoggedTypes = new HashSet<Type>();
+
+        static TotpSpec FindTotp(object o, bool inline)
+        {
+            if (o == null) return null;
+            var t = o.GetType();
+            var props = t.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).Where(p => p.GetIndexParameters().Length == 0).ToArray();
+            lock (LoggedTypes)
+            {
+                if (LoggedTypes.Add(t))
+                {
+                    var hits = props.Where(p => TotpName.IsMatch(p.Name)).Select(p => p.Name).ToArray();
+                    // nur Feldnamen protokollieren, niemals Werte
+                    Log.Write($"TOTP-Felder in {t.Name}: " + (hits.Length > 0 ? string.Join(", ", hits) : "keine – Eigenschaften: " + string.Join(", ", props.Select(p => p.Name))));
+                }
+            }
+            foreach (var p in props)
+            {
+                if (!TotpName.IsMatch(p.Name)) continue;
+                if (inline && !p.Name.StartsWith("Credential", StringComparison.OrdinalIgnoreCase) && props.Any(x => x.Name.StartsWith("Credential") && TotpName.IsMatch(x.Name))) continue;
+                if (p.PropertyType != typeof(string) && p.PropertyType != typeof(System.Security.SecureString) && p.PropertyType != typeof(object)) continue;
+                object v; try { v = p.GetValue(o, null); } catch { continue; }
+                var spec = Core.Totp.Parse(Props.Plain(v));
+                if (spec != null) return spec;
+            }
+            foreach (var p in props)
+            {
+                if (p.PropertyType != typeof(string) || !NoteName.IsMatch(p.Name)) continue;
+                string v; try { v = p.GetValue(o, null) as string; } catch { continue; }
+                var uri = Core.Totp.FindUri(v);
+                if (uri != null) { var spec = Core.Totp.Parse(uri); if (spec != null) return spec; }
+            }
+            return null;
+        }
+
         public DocIndex Build(object doc, string key, string name)
         {
             var sw = Stopwatch.StartNew();
@@ -204,6 +242,7 @@ namespace RoyalLauncher.Royal
 
             foreach (var e in idx.Creds)
             {
+                e.Totp = FindTotp(e.Source, e.Kind == "Inline");
                 e.UsageCount = e.Usages.Count;
                 e.HasPassword = Props.Get(e.Source, e.PwProp) != null ? "ja" : "–";
                 var usage = string.Join(" ", e.Usages.Select(u => $"{u.Name} {u.Host} {u.Pfad}"));

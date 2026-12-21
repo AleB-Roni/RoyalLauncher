@@ -87,6 +87,7 @@ namespace RoyalLauncher
                 case "CopyUser": CopyUser(); break;
                 case "CopyPassword": CopyPassword(); break;
                 case "CopyHost": CopyHost(); break;
+                case "CopyTotp": CopyTotp(); break;
                 case "OpenLink": OpenLink(); break;
                 case "FocusSearch": TxtSearch.Focus(); TxtSearch.SelectAll(); break;
                 case "SwitchTab": SetTab(!_connTab); break;
@@ -407,9 +408,43 @@ namespace RoyalLauncher
             : GroupsMode ? (TreeGroups.SelectedItem as TreeViewItem)?.Tag as ConnEntry : GridConn.SelectedItem as ConnEntry;
         CredEntry SelCred => _connTab ? SelConn?.Cred : GridCred.SelectedItem as CredEntry;
 
+        // ---------------------------------------------------------------- TOTP
+        readonly DispatcherTimer _totpTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        TotpSpec _totpShown;
+
+        void ShowTotp(CredEntry cred)
+        {
+            _totpShown = cred?.Totp;
+            PnlTotp.Visibility = _totpShown != null ? Visibility.Visible : Visibility.Collapsed;
+            if (_totpShown == null) { _totpTimer.Stop(); return; }
+            if (!_totpTimerHooked) { _totpTimer.Tick += (s, e) => UpdateTotpText(); _totpTimerHooked = true; }
+            UpdateTotpText();
+            _totpTimer.Start();
+        }
+        bool _totpTimerHooked;
+
+        void UpdateTotpText()
+        {
+            if (_totpShown == null || PnlTotp.Visibility != Visibility.Visible || !IsVisible) { _totpTimer.Stop(); return; }
+            var code = Totp.Code(_totpShown);
+            TxtTotp.Text = code.Length == 6 ? code.Substring(0, 3) + " " + code.Substring(3) : code;
+            var left = Totp.SecondsLeft(_totpShown);
+            TxtTotpLeft.Text = $"noch {left} s";
+            TxtTotpLeft.SetResourceReference(TextBlock.ForegroundProperty, left <= 5 ? "DangerFg" : "Muted");
+        }
+
+        void CopyTotp()
+        {
+            var cred = SelCred;
+            if (cred?.Totp == null) { SetStatus("Für die Auswahl ist kein TOTP hinterlegt."); return; }
+            var code = Totp.Code(cred.Totp);
+            if (_clip.CopySecret(code, Math.Max(5, Totp.SecondsLeft(cred.Totp)))) Toast($"TOTP-Code kopiert – gültig noch {Totp.SecondsLeft(cred.Totp)} s");
+        }
+
         void UpdateDetail()
         {
             object sel = _connTab ? (object)SelConn : GridCred.SelectedItem;
+            ShowTotp(SelCred);
             if (sel == null) { PnlDetail.Visibility = Visibility.Collapsed; TxtDetailEmpty.Visibility = Visibility.Visible; return; }
             PnlDetail.Visibility = Visibility.Visible; TxtDetailEmpty.Visibility = Visibility.Collapsed;
             if (sel is ConnEntry c)
@@ -497,6 +532,7 @@ namespace RoyalLauncher
         void BtnCopyPw_Click(object sender, RoutedEventArgs e) => CopyPassword();
         void BtnCopyHost_Click(object sender, RoutedEventArgs e) => CopyHost();
         void BtnOpenLink_Click(object sender, RoutedEventArgs e) => OpenLink();
+        void BtnCopyTotp_Click(object sender, RoutedEventArgs e) => CopyTotp();
 
         // ---------------------------------------------------------------- Theme & Tastatur
         void UpdateThemeGlyph() => TxtThemeGlyph.Text = ThemeManager.Effective == "Dark" ? "" : "";
@@ -523,34 +559,81 @@ namespace RoyalLauncher
             ChkRdpFull.Click += (s, e) => { _settings.RdpFullscreen = ChkRdpFull.IsChecked == true; _settings.Save(); };
             BtnConnect.Click += (s, e) => ConnectSelected(false);
             BtnConnectAs.Click += (s, e) => ConnectSelected(true);
-            BtnMainAdmin.Click += (s, e) => EditMainAdmin();
+            BtnLogins.Click += (s, e) => ShowLoginsMenu();
+            CmbLoginAs.SelectionChanged += (s, e) =>
+            {
+                // gewähltes Konto pro Verbindung merken
+                if (_loginComboBusy || SelConn == null || !(CmbLoginAs.SelectedItem is ComboBoxItem it)) return;
+                _logins.SetPreferred(SelConn, (string)it.Tag);
+            };
         }
+
+        bool _loginComboBusy;
 
         void UpdateLoginCombo(ConnEntry c)
         {
-            var ma = _logins.GetMainAdmin(c.DocKey);
-            var items = new List<ComboBoxItem>();
-            if (ma != null) items.Add(new ComboBoxItem { Content = $"Hauptadmin ({ma.Value.User})", Tag = "Main" });
-            if (c.Cred != null) items.Add(new ComboBoxItem { Content = $"Zugeordnet: {c.CredName} ({c.Username})", Tag = "Assigned" });
-            items.Add(new ComboBoxItem { Content = "Ohne gespeicherte Anmeldung", Tag = "None" });
-            CmbLoginAs.ItemsSource = items;
-            var def = _logins.Default(c).Kind;
-            CmbLoginAs.SelectedItem = items.FirstOrDefault(i => (string)i.Tag == def) ?? items[0];
+            _loginComboBusy = true;
+            try
+            {
+                var ma = _logins.GetMainAdmin(c.DocKey);
+                var items = new List<ComboBoxItem>();
+                if (ma != null) items.Add(new ComboBoxItem { Content = $"Hauptadmin ({ma.Value.User})", Tag = "Main" });
+                if (c.Cred != null) items.Add(new ComboBoxItem { Content = $"Zugeordnet: {c.CredName} ({c.Username})", Tag = "Assigned" });
+                foreach (var sv in _logins.Saved(c))
+                    items.Add(new ComboBoxItem { Content = sv.Label == sv.User ? sv.User : $"{sv.Label} ({sv.User})", Tag = "saved:" + sv.Id });
+                items.Add(new ComboBoxItem { Content = "Ohne gespeicherte Anmeldung", Tag = "None" });
+                CmbLoginAs.ItemsSource = items;
+                var pref = _logins.Preferred(c);
+                var def = items.FirstOrDefault(i => (string)i.Tag == pref) ?? items.FirstOrDefault(i => (string)i.Tag == _logins.Default(c).Kind);
+                CmbLoginAs.SelectedItem = def ?? items[0];
+            }
+            finally { _loginComboBusy = false; }
         }
 
-        Login SelectedLogin(ConnEntry c)
+        List<Login> SavedLogins(ConnEntry c) => _logins.Saved(c).Select(sv => _logins.FromTag(c, "saved:" + sv.Id)).Where(l => l != null).ToList();
+
+        Login SelectedLogin(ConnEntry c) => _logins.FromTag(c, (CmbLoginAs.SelectedItem as ComboBoxItem)?.Tag as string) ?? Login.None();
+
+        void ShowLoginsMenu()
         {
-            switch ((CmbLoginAs.SelectedItem as ComboBoxItem)?.Tag as string)
+            var c = SelConn;
+            if (c == null) return;
+            var tag = (CmbLoginAs.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+            var cm = new ContextMenu { PlacementTarget = BtnLogins, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            cm.Items.Add(Sessions.ConnFlyout.NewMenuItem("Konto hinzufügen …", "\uE8FA", () => AddLogin(c)));
+            cm.Items.Add(Sessions.ConnFlyout.NewMenuItem("Credential aus dem Dokument übernehmen …", "\uE8D7", () => AddLoginFromCredential(c)));
+            cm.Items.Add(Sessions.ConnFlyout.NewMenuItem("Ausgewähltes Konto entfernen", "\uE74D", () =>
             {
-                case "Main":
-                    var ma = _logins.GetMainAdmin(c.DocKey);
-                    if (ma != null) return new Login { Kind = "Main", User = ma.Value.User, Password = ma.Value.Password, Label = "Hauptadmin" };
-                    break;
-                case "Assigned":
-                    if (c.Cred != null) return Login.FromEntry(c.Cred, "Assigned");
-                    break;
-            }
-            return Login.None();
+                _logins.RemoveSaved(c, tag.Substring(6));
+                UpdateLoginCombo(c);
+                Toast("Konto entfernt");
+            }, tag.StartsWith("saved:")));
+            cm.Items.Add(new Separator());
+            cm.Items.Add(Sessions.ConnFlyout.NewMenuItem("Hauptadmin für das Dokument festlegen …", "\uE7EF", EditMainAdmin));
+            cm.IsOpen = true;
+        }
+
+        void AddLogin(ConnEntry c)
+        {
+            var dlg = new TextPrompt("Konto hinzufügen: " + c.Name, "Erscheint unter „Anmelden als“ – nur für diese Verbindung", "",
+                "Wird DPAPI-verschlüsselt gespeichert (nur dein Windows-Benutzer auf diesem PC).", "Speichern") { Owner = this, Title = "RoyalLauncher – Konto hinzufügen" };
+            if (dlg.ShowDialog() != true) return;
+            _logins.AddSaved(c, dlg.User, dlg.User, dlg.Password);
+            UpdateLoginCombo(c);
+            Toast("Konto gespeichert: " + dlg.User);
+        }
+
+        void AddLoginFromCredential(ConnEntry c)
+        {
+            var creds = _docs.TryGetValue(c.DocKey ?? "", out var d) ? d.Creds : _doc?.Creds;
+            var dlg = new LoginChooser(c, creds, null, "") { Owner = this, Title = "RoyalLauncher – Credential übernehmen" };
+            dlg.BtnOk.Content = "Übernehmen";
+            if (dlg.ShowDialog() != true || dlg.Result == null || dlg.Result.Kind == "None") return;
+            var l = dlg.Result;
+            if (string.IsNullOrEmpty(l.User)) { Toast("Das Credential hat keinen Benutzernamen"); return; }
+            _logins.AddSaved(c, l.Label == l.User ? l.User : $"{l.Label}", l.User, l.Password);
+            UpdateLoginCombo(c);
+            Toast("Konto übernommen: " + l.User);
         }
 
         void ConnectSelected(bool choose)
@@ -567,7 +650,7 @@ namespace RoyalLauncher
             if (choose || login == null || _settings.AskLoginOnConnect)
             {
                 var creds = _docs.TryGetValue(c.DocKey ?? "", out var d) ? d.Creds : _doc?.Creds;
-                var dlg = new LoginChooser(c, creds, _logins.GetMainAdmin(c.DocKey), _settings.GetString("DefaultLogin", "Main") == "Assigned" ? "Assigned" : "Main") { Owner = owner ?? this };
+                var dlg = new LoginChooser(c, creds, _logins.GetMainAdmin(c.DocKey), _settings.GetString("DefaultLogin", "Main") == "Assigned" ? "Assigned" : "Main", SavedLogins(c)) { Owner = owner ?? this };
                 if (dlg.ShowDialog() != true) { SetStatus("Verbinden abgebrochen."); return false; }
                 login = dlg.Result;
             }

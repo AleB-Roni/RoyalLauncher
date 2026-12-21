@@ -349,6 +349,7 @@
                 <DataGridTextColumn Header="Benutzer" Binding="{Binding Username}" Width="1.5*"/>
                 <DataGridTextColumn Header="Pfad" Binding="{Binding Path}" Width="2*"/>
                 <DataGridTextColumn Header="Passwort" Binding="{Binding HasPassword}" Width="70"/>
+                <DataGridTextColumn Header="TOTP" Binding="{Binding TotpMark}" Width="52"/>
                 <DataGridTextColumn Header="Verwendet" Binding="{Binding UsageCount}" Width="80"/>
               </DataGrid.Columns>
             </DataGrid>
@@ -453,8 +454,8 @@
                     <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
                   <ComboBox x:Name="CmbLoginAs"/>
-                  <Button Grid.Column="1" x:Name="BtnMainAdmin" Style="{StaticResource Ghost}" Margin="4,0,0,0" ToolTip="Hauptadmin für dieses Dokument festlegen">
-                    <TextBlock Text="&#xE7EF;" Style="{StaticResource Icon}"/>
+                  <Button Grid.Column="1" x:Name="BtnLogins" Style="{StaticResource Ghost}" Margin="4,0,0,0" ToolTip="Konten dieser Verbindung: hinzufügen, entfernen, Hauptadmin">
+                    <TextBlock Text="&#xE8FA;" Style="{StaticResource Icon}"/>
                   </Button>
                 </Grid>
                 <Grid Margin="0,0,0,8">
@@ -531,6 +532,32 @@
                   </StackPanel>
                 </Button>
               </Grid>
+
+              <StackPanel x:Name="PnlTotp" Visibility="Collapsed">
+                <TextBlock Text="TOTP-Code (2FA)" Style="{StaticResource Label}"/>
+                <Grid Margin="0,0,0,10">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <Border Background="{DynamicResource FieldBg}" CornerRadius="8" Padding="10,5" Margin="0,0,8,0">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock x:Name="TxtTotp" FontFamily="Consolas" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="1" x:Name="TxtTotpLeft" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center"/>
+                    </Grid>
+                  </Border>
+                  <Button Grid.Column="1" x:Name="BtnCopyTotp" Padding="10,6" Click="BtnCopyTotp_Click" ToolTip="TOTP-Code kopieren (Strg+Umschalt+P)">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="&#xE8C8;" Style="{StaticResource Icon}" Margin="0,0,6,0"/>
+                      <TextBlock Text="Kopieren"/>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </StackPanel>
 
               <StackPanel x:Name="PnlLink" Visibility="Collapsed">
                 <TextBlock Text="Link" Style="{StaticResource Label}"/>

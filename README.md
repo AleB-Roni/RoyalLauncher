@@ -43,6 +43,8 @@ Der Programmordner muss beschreibbar sein (z. B. `Dokumente\RoyalLauncher`, nich
 - **Alle Kunden durchsuchen:** Schalter neben der Suche, sobald mehrere Dokumente offen sind.
 - **Symbole und Favoriten:** Symbole werden automatisch gewählt oder per `Strg+I` festgelegt; `Strg+D` markiert Verbindungen mit ★ (stehen oben, Filter „Nur ★“).
 - **Kacheln** (`Strg+L`) mit Ordnernavigation, **eigene Gruppen** (`Strg+G`) per Drag & Drop – oder die Royal-Ordner einmalig als Gruppen übernehmen.
+- **TOTP (2FA):** Credentials mit hinterlegtem TOTP zeigen den aktuellen Code mit Restzeit – `Strg+Umschalt+P` kopiert ihn.
+- **Mehrere Konten pro Verbindung:** Knopf neben „Anmelden als“ → *Konto hinzufügen* oder *Credential aus dem Dokument übernehmen*; im Dropdown wechseln, die Wahl wird pro Verbindung gemerkt. In einer laufenden Sitzung: Sitzungsmenü → *Konto wechseln*.
 - **Einstellungen** (Zahnrad, `Strg+,`) inkl. frei belegbarer Tastenkürzel; Zoom mit `Strg+Mausrad`.
 
 ## Sitzungen im Launcher

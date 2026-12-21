@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.1.0
+- **TOTP (2FA):** Ist bei einem Credential ein TOTP-Geheimnis hinterlegt (TOTP-Feld oder `otpauth://`-Link in Beschreibung/Notizen), zeigt RoyalLauncher den aktuellen Code mit Restzeit an – kopieren per Knopf oder `Strg+Umschalt+P`, Spalte „TOTP“ in der Credential-Liste, im Passwort-Panel der Sitzung kopieren (Klick) oder eintippen (Rechtsklick)
+- **Mehrere Konten pro Verbindung:** unter „Anmelden als“ eigene Konten hinzufügen (oder ein Credential des Dokuments übernehmen), per Dropdown wechseln; die letzte Wahl wird pro Verbindung gemerkt. Passwörter DPAPI-verschlüsselt
+- **Konto wechseln** in der laufenden Sitzung (Sitzungsmenü) – verbindet mit dem gewählten Konto neu
+
 ## 3.0.3
 - Update-Funktion: RoyalLauncher beendet sich vor dem Ersetzen der Dateien jetzt vollständig (Hintergrund-Threads hielten den Prozess am Leben); das Update-Skript wartet höchstens 20 s, beendet den Prozess notfalls selbst, verträgt Umlaute im Pfad und schreibt ein Protokoll (`%LOCALAPPDATA%\RoyalLauncher\update\install.log`)
 

@@ -131,6 +131,7 @@ namespace RoyalLauncher.Sessions
         {
             var b = new Button { Style = (Style)FindResource("Ghost"), Padding = new Thickness(7, 5, 7, 5), ToolTip = tip, Content = new TextBlock { Text = glyph, FontFamily = Ui.IconFont, FontSize = 13 } };
             b.Click += (s, a) => { a.Handled = true; Act(e, what); };
+            if (what == "Totp") b.MouseRightButtonUp += (s, a) => { a.Handled = true; Act(e, "TypeTotp"); };
             return b;
         }
 
@@ -154,6 +155,7 @@ namespace RoyalLauncher.Sessions
             bp.Children.Add(Btn("", "Benutzer kopieren (Rechtsklick / Umschalt+Enter)", e, "User"));
             bp.Children.Add(Btn("", "Passwort kopieren (Klick / Enter)", e, "Pw"));
             bp.Children.Add(Btn("", "Passwort in die Sitzung eintippen (Strg+Enter) – auch für Anmeldemasken", e, "Type"));
+            if (e.HasTotp) bp.Children.Add(Btn("\uE916", "TOTP-Code kopieren (2FA) – Rechtsklick auf den Knopf: eintippen", e, "Totp"));
             if (!string.IsNullOrEmpty(e.Url)) bp.Children.Add(Btn("", "Link öffnen: " + e.Url, e, "Link"));
             g.Children.Add(ic); g.Children.Add(tx); g.Children.Add(bp);
             return new ListBoxItem

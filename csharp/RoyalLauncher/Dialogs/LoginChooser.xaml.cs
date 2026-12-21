@@ -16,7 +16,7 @@ namespace RoyalLauncher.Dialogs
         readonly IEnumerable<CredEntry> _creds;
         public Login Result { get; private set; }
 
-        public LoginChooser(ConnEntry c, IEnumerable<CredEntry> creds, (string User, string Password)? mainAdmin, string defaultKind)
+        public LoginChooser(ConnEntry c, IEnumerable<CredEntry> creds, (string User, string Password)? mainAdmin, string defaultKind, IEnumerable<Login> saved = null)
         {
             InitializeComponent();
             _creds = creds ?? Enumerable.Empty<CredEntry>();
@@ -26,6 +26,8 @@ namespace RoyalLauncher.Dialogs
                 _fixed.Add(Item("", "Accent", "Hauptadmin", mainAdmin.Value.User, new Login { Kind = "Main", User = mainAdmin.Value.User, Password = mainAdmin.Value.Password, Label = "Hauptadmin" }));
             if (c.Cred != null)
                 _fixed.Add(Item("", "KeyIcon", "Zugeordnet: " + c.Cred.Name, $"{c.Cred.Username}   ·   {c.CredVia}", null, c.Cred, "Assigned"));
+            foreach (var sv in saved ?? Enumerable.Empty<Login>())
+                _fixed.Add(Item("\uE8FA", "Accent", sv.Label, sv.User + "   ·   gespeichert für diese Verbindung", sv));
             _fixed.Add(Item("", "Muted", "Ohne gespeicherte Anmeldung", "Benutzer und Passwort werden beim Verbinden abgefragt", Login.None()));
             Fill();
             var want = _fixed.FirstOrDefault(i => (i.Tag is Login l && l.Kind == defaultKind) || (i.Tag is Tuple<CredEntry, string> t && t.Item2 == defaultKind));

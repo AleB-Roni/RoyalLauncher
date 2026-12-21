@@ -508,6 +508,22 @@ namespace RoyalLauncher
             var cm = new ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             void Add(string h, string g, string act, bool en = true, string gesture = null) => cm.Items.Add(ConnFlyout.NewMenuItem(h, g, () => SessionAction(s, act), en, gesture));
             Add("Neu verbinden", "", "Reconnect");
+            var sw = ConnFlyout.NewMenuItem("Konto wechseln (neu verbinden)", "\uE748", () => { });
+            foreach (var (label, l) in SessionLoginChoices(s))
+            {
+                var login = l;
+                var mi = ConnFlyout.NewMenuItem(label, null, () => SwitchSessionLogin(s, login));
+                mi.IsChecked = !string.IsNullOrEmpty(login.User) && string.Equals(login.User, s.User, StringComparison.OrdinalIgnoreCase);
+                sw.Items.Add(mi);
+            }
+            sw.Items.Add(new Separator());
+            sw.Items.Add(ConnFlyout.NewMenuItem("Anderes Konto wählen …", "\uE77B", () =>
+            {
+                var creds = _docs.TryGetValue(s.Conn.DocKey ?? "", out var d) ? d.Creds : _doc?.Creds;
+                var dlg = new LoginChooser(s.Conn, creds, _logins.GetMainAdmin(s.Conn.DocKey), "", SavedLogins(s.Conn)) { Owner = this };
+                if (dlg.ShowDialog() == true) SwitchSessionLogin(s, dlg.Result);
+            }));
+            cm.Items.Add(sw);
             Add("Auflösung an Fenster anpassen", "", "Fit");
             var smart = ConnFlyout.NewMenuItem("Bild skalieren (Smart Sizing)", "", () => SessionAction(s, "Smart"), on);
             smart.IsChecked = s.SmartSized;
@@ -568,6 +584,42 @@ namespace RoyalLauncher
                 case "Close": CloseSession(s); break;
                 case "CloseOthers": foreach (var x in _sessions.ToArray()) if (x != s) CloseSession(x); SelectSession(s); break;
             }
+        }
+
+        // ---------------------------------------------------------------- Konto der Sitzung wechseln
+        List<(string Label, Login L)> SessionLoginChoices(RdpSession s)
+        {
+            var list = new List<(string, Login)>();
+            var c = s.Conn;
+            var ma = _logins.FromTag(c, "Main");
+            if (ma != null) list.Add(($"Hauptadmin ({ma.User})", ma));
+            var asg = _logins.FromTag(c, "Assigned");
+            if (asg != null) list.Add(($"Zugeordnet: {c.CredName} ({asg.User})", asg));
+            foreach (var sv in _logins.Saved(c))
+            {
+                var l = _logins.FromTag(c, "saved:" + sv.Id);
+                if (l != null) list.Add((sv.Label == sv.User ? sv.User : $"{sv.Label} ({sv.User})", l));
+            }
+            return list;
+        }
+
+        void SwitchSessionLogin(RdpSession s, Login l)
+        {
+            if (l == null) return;
+            string user = l.User ?? "", pw = _settings.RdpAutoLogin ? l.Password ?? "" : "";
+            if (user == "" || pw == "")
+            {
+                var dlg = new TextPrompt("Anmelden: " + s.Conn.Name, s.Conn.Host, user, "Wird nur für diese Sitzung verwendet und nicht gespeichert.", "Verbinden") { Owner = this };
+                if (dlg.ShowDialog() != true) return;
+                user = dlg.User; pw = dlg.Password;
+                l = new Login { Kind = "None", User = user, Password = pw, Label = "eingegeben" };
+            }
+            s.Login = l; s.User = user; s.Pw = pw;
+            s.Tab.ToolTip = $"{s.Conn.Name}\n{s.Address}\nBenutzer: {s.User}\n{s.Conn.DocName}  {s.Conn.Path}";
+            if (_active == s) UpdateSessionToolbar();
+            Log.Write($"Sitzung '{s.Title}': Konto gewechselt auf {user}");
+            SessionToast($"Verbinde neu als {user} …");
+            Reconnect(s);
         }
 
         // ---------------------------------------------------------------- Dateien in die Sitzung (Drag & Drop)
@@ -665,6 +717,14 @@ namespace RoyalLauncher
             {
                 if (string.IsNullOrEmpty(e.Username)) { SessionToast("Kein Benutzername hinterlegt"); return; }
                 if (ClipboardGuard.SetText(e.Username)) SessionToast("Benutzer kopiert: " + e.Username);
+                return;
+            }
+            if (what == "Totp" || what == "TypeTotp")
+            {
+                if (e.Totp == null) { SessionToast("Kein TOTP hinterlegt"); return; }
+                var code = Totp.Code(e.Totp);
+                if (what == "TypeTotp") { TypeIntoSession(_active, code, "TOTP-Code"); return; }
+                if (_clip.CopySecret(code, Math.Max(5, Totp.SecondsLeft(e.Totp)))) SessionToast($"TOTP-Code '{e.Name}' kopiert – gültig noch {Totp.SecondsLeft(e.Totp)} s");
                 return;
             }
             string pw = "";

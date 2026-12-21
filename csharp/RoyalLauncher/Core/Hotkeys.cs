@@ -15,6 +15,7 @@ namespace RoyalLauncher.Core
             ("ConnectAs", "Verbinden als … (Konto wählen)", "Ctrl+Shift+Return"),
             ("CopyUser", "Benutzer kopieren", "Ctrl+B"),
             ("CopyPassword", "Passwort kopieren", "Ctrl+P"),
+            ("CopyTotp", "TOTP-Code kopieren", "Ctrl+Shift+P"),
             ("CopyHost", "Host kopieren", "Ctrl+H"),
             ("OpenLink", "Link öffnen", "Ctrl+O"),
             ("FocusSearch", "Suche", "Ctrl+F"),
