@@ -13,7 +13,21 @@ namespace RoyalLauncher.Core
     {
         static readonly string Dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ssh");
 
-        public static void Register() => AppDomain.CurrentDomain.AssemblyResolve += Resolve;
+        public static void Register()
+        {
+            AppDomain.CurrentDomain.AssemblyResolve += Resolve;
+            // Version 3.2.0 hatte diese Dateien neben der EXE abgelegt – das Update kopiert nur, löscht aber nichts
+            try
+            {
+                if (!Directory.Exists(Dir)) return;
+                foreach (var f in Directory.GetFiles(Dir, "*.dll"))
+                {
+                    var old = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Path.GetFileName(f));
+                    if (File.Exists(old)) { try { File.Delete(old); } catch { } }
+                }
+            }
+            catch { }
+        }
 
         static Assembly Resolve(object sender, ResolveEventArgs args)
         {

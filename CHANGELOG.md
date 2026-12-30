@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.2.1
+- SSH-Bibliotheken liegen jetzt im Unterordner `ssh` statt neben der EXE – sie können so nicht mit den Bibliotheken der Royal-Module kollidieren. Von 3.2.0 übrig gebliebene Dateien werden beim Start entfernt
+
 ## 3.2.0
 - **Wartungs-Panel in der Sitzung:** Prüfpunkte des Geräts direkt neben der RDP-, SSH- oder Web-Sitzung ausfüllen, Abgleich mit dem Wartungsfenster in beide Richtungen. *Fertig & weiter* öffnet das nächste offene Gerät, auf Wunsch wird der bisherige Tab geschlossen
 - **SSH im Launcher:** eingebautes Terminal als Tab (SSH.NET + xterm.js), Host-Schlüssel-Prüfung, Passwort, Keyboard-Interactive und eigene Schlüssel
