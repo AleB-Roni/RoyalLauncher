@@ -395,7 +395,9 @@ const RL=(()=>{
   });
   return {
     call(cmd,args){return new Promise((res,rej)=>{const id=++seq;pend.set(id,{res,rej});wv.postMessage(Object.assign({id,cmd},args||{}));});},
-    on(f){subs.push(f);}
+    send(cmd,args){wv.postMessage(Object.assign({cmd},args||{}));},   // ohne Antwort
+    on(f){subs.push(f);},
+    feat:new Set()   // was der Launcher kann (Antwort auf "hello")
   };
 })();
 let RMATCH=null; // {sig,pending,data,error,byName:Map(Gerätename → Treffer)}
@@ -442,18 +444,20 @@ function royalAutoAssign(){
   }).catch(e=>toast(e.message,"x"));
 }
 const royalAsk=()=>!!DB.settings.royalAsk;
-function royalOpen(m,choose){
+// Gerät der laufenden Wartung, zu dem eine Verbindung geöffnet wird – der Launcher zeigt dann dessen Prüfpunkte neben der Sitzung
+function wDevArgs(i,panel){const d=ACTIVE&&i!=null&&i>=0?ACTIVE.devices[i]:null;return d?{dev:i,devName:d.name,sid:ACTIVE.id,panel:!!panel}:{};}
+function royalOpen(m,choose,di,panel){
   if(!m.canStart){toast(`${protoLabel(m)} kann nicht direkt gestartet werden`,"x");return;}
-  RL.call("open",{key:m.key,choose:!!choose||royalAsk()})
+  RL.call("open",Object.assign({key:m.key,choose:!!choose||royalAsk()},wDevArgs(di,panel)))
     .then(ok=>{if(ok!==false)toast(`${protoLabel(m)}: ${m.name}`,PROTO_ICON[m.proto]||"server");})
     .catch(e=>toast(e.message,"x"));
 }
-function royalChip(m){
+function royalChip(m,di){
   const tip=[`${protoLabel(m)} · ${m.name}`,m.host,m.user?"Benutzer: "+m.user:"",`${m.doc} ${m.path}`.trim(),
     m.canStart?(royalAsk()?"Klick: Konto wählen und verbinden":"Klick: mit Standard-Konto verbinden · Rechtsklick: Konto wählen"):"kann nicht direkt gestartet werden"].filter(Boolean).join("\n");
   return h("button",{class:"rdp royal"+(m.canStart?"":" off"),title:tip,
-    onclick:e=>{e.stopPropagation();royalOpen(m,false);},
-    oncontextmenu:e=>{e.preventDefault();e.stopPropagation();royalOpen(m,true);}},
+    onclick:e=>{e.stopPropagation();royalOpen(m,false,di);},
+    oncontextmenu:e=>{e.preventDefault();e.stopPropagation();royalOpen(m,true,di);}},
     ic(PROTO_ICON[m.proto]||"server",10),`${protoLabel(m)} · ${m.name}`);
 }
 function fillRoyal(el,dev){
@@ -462,14 +466,15 @@ function fillRoyal(el,dev){
   if(RMATCH.error){el.append(h("span",{class:"pill err",title:RMATCH.error},"Royal: Fehler"));return;}
   const ms=RMATCH.byName.get(dev.name)||[];
   if(!ms.length){el.append(h("span",{class:"pill",title:"Keine passende Verbindung in den geladenen Royal-Dokumenten.\nTipp: Gerätename wie in Royal TS benennen oder RDP-Host/Web-Link im Struktur-Editor eintragen."},"Royal: –"));return;}
-  el.append(royalChip(ms[0]));
+  const di=ACTIVE?ACTIVE.devices.indexOf(dev):-1;
+  el.append(royalChip(ms[0],di));
   if(ms[0].canStart)el.append(h("button",{class:"rdp",title:"Verbinden als … – Hauptadmin oder ein Credential des Kunden wählen (mit Suche)",
-    onclick:e=>{e.stopPropagation();royalOpen(ms[0],true);}},ic("user",10)));
+    onclick:e=>{e.stopPropagation();royalOpen(ms[0],true,di);}},ic("user",10)));
   if(ms.length>1){
     const more=h("button",{class:"rdp",title:`${ms.length} mögliche Verbindungen – auswählen`},ic("down",10),String(ms.length));
     more.onclick=e=>{e.stopPropagation();showMenu(more,ms.flatMap(m=>[
-      {label:`${protoLabel(m)} · ${m.name}${m.host?" · "+m.host:""}`,icon:PROTO_ICON[m.proto]||"server",fn:()=>royalOpen(m,false)},
-      {label:"    … als (Konto wählen)",icon:"user",fn:()=>royalOpen(m,true)}]));};
+      {label:`${protoLabel(m)} · ${m.name}${m.host?" · "+m.host:""}`,icon:PROTO_ICON[m.proto]||"server",fn:()=>royalOpen(m,false,di)},
+      {label:"    … als (Konto wählen)",icon:"user",fn:()=>royalOpen(m,true,di)}]));};
     el.append(more);
   }
 }
@@ -497,8 +502,94 @@ function royalInfo(){
 function refreshRoyal(){
   document.querySelectorAll(".rslot").forEach(el=>fillRoyal(el,el._dev));
   const old=$("#royalInfo");if(old)old.replaceWith(royalInfo());
+  wPush();
 }
 if(RL)RL.on(m=>{if(m.event==="docs"&&ACTIVE&&VIEW==="run")royalMatch(true);});
+
+// ─── Abgleich mit dem Wartungs-Panel in den Sitzungen des Launchers ───
+// Das Tool schickt den Stand der laufenden Wartung (Geräte, Prüfpunkte, Werte) an den Launcher;
+// Eingaben im Panel kommen als Ereignisse zurück und landen hier – beide Seiten zeigen immer dasselbe.
+let wPushT=null,RUN_REDRAW=null,wRedrawT=null;
+function wTarget(dev){
+  const ms=(RMATCH&&!RMATCH.pending&&RMATCH.byName.get(dev.name))||[],m=ms[0];
+  if(m&&m.canStart)return {kind:m.proto,label:m.name,key:m.key};
+  if(dev.rdp)return {kind:"RDP",label:dev.rdp,key:""};
+  if(dev.link)return {kind:"Web",label:dev.link,key:""};
+  return null;
+}
+function wSnap(){
+  const s=ACTIVE;if(!s)return {sid:null};
+  const T=TYPES[s.type]||{};
+  const F=(f,p)=>({p,name:f.name,type:f.type,crit:!!f.crit,value:String(f.value==null?"":f.value),ok:!!f.ok});
+  return {sid:s.id,cust:s.custName,type:s.type,typeLabel:T.label||s.type,color:T.color||"",
+    devices:s.devices.map((d,i)=>{const cat=catById(d.cat),t=wTarget(d);
+      return {i,name:d.name,cat:cat?cat.name:"",catColor:cat?cat.color:"",done:!!d.done,note:d.note||"",stats:devStats(d),
+        target:t,key:t&&t.key||"",rdp:d.rdp||"",link:d.link||"",
+        items:d.items.map((it,a)=>it.group?{g:it.name,fields:it.fields.map((f,b)=>F(f,a+"."+b))}:F(it,String(a)))};})};
+}
+function wPush(){
+  if(!RL||!RL.feat.has("wstate"))return;
+  clearTimeout(wPushT);wPushT=setTimeout(()=>{try{RL.send("wstate",{state:wSnap()});}catch(e){}},120);
+}
+function wRedraw(){
+  clearTimeout(wRedrawT);
+  wRedrawT=setTimeout(()=>{
+    if(VIEW!=="run"||!RUN_REDRAW)return;
+    // Tippt man gerade im Wartungsfenster, erst nach dem Verlassen des Feldes neu zeichnen
+    const a=document.activeElement;
+    if(a&&$("#main").contains(a)&&/^(INPUT|TEXTAREA)$/.test(a.tagName)){a.addEventListener("blur",()=>wRedraw(),{once:true});return;}
+    RUN_REDRAW();
+  },150);
+}
+function wDev(i,name){const d=ACTIVE&&ACTIVE.devices[i];if(d&&d.name===name)return d;return ACTIVE?ACTIVE.devices.find(x=>x.name===name)||null:null;}
+function wField(dev,p){
+  const [a,b]=String(p).split(".").map(Number),it=dev.items[a];if(!it)return null;
+  if(b===undefined||isNaN(b))return it.group?null:it;
+  return it.group?it.fields[b]||null:null;
+}
+function openLink(url,i,panel){
+  if(RL&&RL.feat.has("webTab")){
+    const d=ACTIVE&&ACTIVE.devices[i];
+    RL.call("openUrl",Object.assign({url,name:d?d.name:url,tab:true,cust:ACTIVE?ACTIVE.custName:"",docKey:((royalDocOf(ACTIVE)||{}).key)||""},wDevArgs(i,panel)))
+      .then(()=>toast("Web: "+(d?d.name:url),"link")).catch(e=>toast(e.message,"x"));
+    return;
+  }
+  window.open(url,"_blank");
+}
+// Verbindung eines Geräts öffnen: zugeordnete Royal-Verbindung, sonst RDP-Host, sonst Web-Link
+function openDevice(i,panel){
+  const dev=ACTIVE&&ACTIVE.devices[i];if(!dev)return;
+  const ms=(RMATCH&&RMATCH.byName.get(dev.name))||[];
+  if(ms[0]&&ms[0].canStart){royalOpen(ms[0],false,i,panel);return;}
+  if(dev.rdp){launchRdp({label:dev.name,host:dev.rdp,dev:i,panel});return;}
+  if(dev.link){openLink(dev.link,i,panel);return;}
+  toast(`Für „${dev.name}“ ist keine Verbindung hinterlegt`,"x");
+}
+if(RL){
+  RL.on(m=>{
+    if(m.event==="wpull"){wPush();return;}
+    if(!/^w(set|dev|open|show)$/.test(m.event||""))return;
+    if(!ACTIVE||m.sid!==ACTIVE.id)return;
+    const dev=wDev(m.dev,m.name);if(!dev)return;
+    if(m.event==="wset"){
+      const f=wField(dev,m.p);if(!f)return;
+      if("value" in m)f.value=m.value;
+      if("ok" in m&&f.type==="ok")f.ok=!!m.ok;
+      touch();wRedraw();
+    }else if(m.event==="wdev"){
+      if("done" in m){dev.done=!!m.done;if(dev.done)dev.collapsed=true;}
+      if("note" in m)dev.note=m.note;
+      touch();wRedraw();
+    }else if(m.event==="wopen")openDevice(ACTIVE.devices.indexOf(dev),true);
+    else if(m.event==="wshow"){
+      dev.collapsed=false;flt.q="";flt.open=false;
+      if(VIEW!=="run"){VIEW="run";render();}else if(RUN_REDRAW)RUN_REDRAW();
+      const el=[...document.querySelectorAll(".dev .dname")].find(x=>x.textContent===dev.name);
+      if(el)el.closest(".dev").scrollIntoView({behavior:"smooth",block:"start"});
+    }
+  });
+  RL.call("hello").then(r=>{((r&&r.features)||[]).forEach(f=>RL.feat.add(f));wPush();}).catch(()=>{});
+}
 
 // ═════════════════════════════════════════════════════════
 //  SPEICHER
@@ -519,6 +610,7 @@ function savePaused(){localStorage.setItem(K_PAUSED,JSON.stringify(PAUSED));}
 let saveT=null;
 function touch(){
   if(!ACTIVE)return;
+  wPush();
   ACTIVE.updated=Date.now();
   setSaveDot(true);
   clearTimeout(saveT);saveT=setTimeout(flushActive,300);
@@ -658,7 +750,7 @@ function buildTxt(s,empty){
 function launchRdp(t,choose){
   if(!t||!t.host){toast("Kein Host hinterlegt","x");return;}
   if(RL){
-    RL.call("openHost",{host:t.host,label:t.label||t.host,user:t.user||"",cust:ACTIVE?ACTIVE.custName:(t.cust||""),docKey:t.docKey||((royalDocOf(ACTIVE)||{}).key)||"",choose:!!choose||royalAsk()})
+    RL.call("openHost",Object.assign({host:t.host,label:t.label||t.host,user:t.user||"",cust:ACTIVE?ACTIVE.custName:(t.cust||""),docKey:t.docKey||((royalDocOf(ACTIVE)||{}).key)||"",choose:!!choose||royalAsk()},wDevArgs(t.dev,t.panel)))
       .then(ok=>{if(ok!==false)toast("RDP: "+(t.label||t.host),"monitor");}).catch(e=>toast(e.message,"x"));
     return;
   }
@@ -758,7 +850,9 @@ function renderHeader(){
 function render(){
   if(VIEW==="run"&&!ACTIVE)VIEW="home";
   renderHeader();
+  RUN_REDRAW=null;
   if(VIEW==="run")renderRun();else renderHome();
+  wPush();
 }
 function goHome(){if(saveT)flushActive();VIEW="home";render();scrollTo(0,0);}
 
@@ -1061,6 +1155,7 @@ function renderRun(){
     if(!shown)list.append(h("div",{class:"empty"},s.devices.length?"Keine Treffer für die aktuellen Filter.":"Noch keine Geräte – über „Struktur bearbeiten“ hinzufügen."));
   }
   drawDevs();
+  RUN_REDRAW=()=>{const y=scrollY;drawDevs();drawStats();scrollTo(0,y);};
   royalMatch(false);
 
   $("#foot").innerHTML="";
@@ -1105,8 +1200,9 @@ function deviceCard(dev,q,onStats){
     cat?h("span",{class:"catb",style:`background:color-mix(in srgb,${cat.color} 16%,transparent);color:${cat.color}`},cat.name):null,
     erPill,stPill,
     rslot,
-    dev.rdp?rdpChip({label:"RDP",host:dev.rdp}):null,
-    dev.link?h("a",{class:"btn icon",href:dev.link,target:"_blank",rel:"noopener",title:dev.link,onclick:e=>e.stopPropagation()},ic("link",12)):null,
+    dev.rdp?rdpChip({label:"RDP",host:dev.rdp,dev:ACTIVE.devices.indexOf(dev)}):null,
+    dev.link?h("a",{class:"btn icon",href:dev.link,target:"_blank",rel:"noopener",title:dev.link+(RL&&RL.feat.has("webTab")?"\nÖffnet als Tab im Launcher":""),
+      onclick:e=>{e.stopPropagation();if(RL&&RL.feat.has("webTab")){e.preventDefault();openLink(dev.link,ACTIVE.devices.indexOf(dev));}}},ic("link",12)):null,
     h("span",{class:"chev"},ic("down",12)));
   hd.onclick=()=>{const c=!card.classList.contains("collapsed");card.classList.toggle("collapsed",c);dev.collapsed=c;touch();};
   card.append(hd,bar);

@@ -32,6 +32,9 @@ namespace RoyalLauncher.Dialogs
             ChkEmbed.IsChecked = s.RdpEmbedded;
             ChkAutoLogin.IsChecked = s.RdpAutoLogin;
             ChkDropPaste.IsChecked = s.GetBool("DropAutoPaste", true);
+            ChkSshEmbed.IsChecked = s.GetBool("SshEmbedded", true);
+            ChkWebEmbed.IsChecked = s.GetBool("WebEmbedded", true);
+            ChkWebFill.IsChecked = s.GetBool("WebAutoFill", true);
             ChkDrives.IsChecked = s.GetBool("RdpRedirectDrives", false);
             ChkWebPw.IsChecked = s.WebCopyPassword;
             ChkLinkPw.IsChecked = s.CredLinkCopyPassword;
@@ -113,6 +116,9 @@ namespace RoyalLauncher.Dialogs
             _s.RdpEmbedded = ChkEmbed.IsChecked == true;
             _s.Set("RdpAutoLogin", ChkAutoLogin.IsChecked == true);
             _s.Set("DropAutoPaste", ChkDropPaste.IsChecked == true);
+            _s.Set("SshEmbedded", ChkSshEmbed.IsChecked == true);
+            _s.Set("WebEmbedded", ChkWebEmbed.IsChecked == true);
+            _s.Set("WebAutoFill", ChkWebFill.IsChecked == true);
             _s.Set("RdpRedirectDrives", ChkDrives.IsChecked == true);
             _s.Set("WebCopyPassword", ChkWebPw.IsChecked == true);
             _s.Set("CredLinkCopyPassword", ChkLinkPw.IsChecked == true);

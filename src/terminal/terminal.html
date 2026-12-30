@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>RoyalLauncher – SSH</title>
+<link rel="stylesheet" href="xterm.css">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg)}
+  body{--bg:#0b0d12}
+  body.light{--bg:#ffffff}
+  #t{position:absolute;inset:6px 4px 4px 8px}
+  .xterm-viewport::-webkit-scrollbar{width:10px}
+  .xterm-viewport::-webkit-scrollbar-thumb{background:rgba(127,127,127,.35);border-radius:5px}
+</style>
+</head>
+<body>
+<div id="t"></div>
+<script src="xterm.js"></script>
+<script src="addon-fit.js"></script>
+<script>
+// Terminal für SSH-Sitzungen im RoyalLauncher. Die Verbindung selbst baut der Launcher auf (SSH.NET);
+// diese Seite zeigt nur an und schickt Tastatureingaben über chrome.webview-Nachrichten zurück.
+(function(){
+  const wv=window.chrome&&window.chrome.webview;
+  const q=new URLSearchParams(location.search);
+  const light=q.get("theme")==="light";
+  if(light)document.body.classList.add("light");
+  const dark={background:"#0b0d12",foreground:"#d6dae3",cursor:"#7aa2ff",cursorAccent:"#0b0d12",selectionBackground:"rgba(122,162,255,.35)",
+    black:"#1b1f2a",red:"#f87171",green:"#4ade80",yellow:"#facc15",blue:"#60a5fa",magenta:"#c084fc",cyan:"#22d3ee",white:"#d6dae3",
+    brightBlack:"#5b6273",brightRed:"#fca5a5",brightGreen:"#86efac",brightYellow:"#fde68a",brightBlue:"#93c5fd",brightMagenta:"#d8b4fe",brightCyan:"#67e8f9",brightWhite:"#ffffff"};
+  const lightT={background:"#ffffff",foreground:"#1f2430",cursor:"#2563eb",cursorAccent:"#ffffff",selectionBackground:"rgba(37,99,235,.25)",
+    black:"#1f2430",red:"#c62828",green:"#2e7d32",yellow:"#a16207",blue:"#1d4ed8",magenta:"#7e22ce",cyan:"#0e7490",white:"#9aa1ad",
+    brightBlack:"#5b6273",brightRed:"#dc2626",brightGreen:"#16a34a",brightYellow:"#ca8a04",brightBlue:"#2563eb",brightMagenta:"#9333ea",brightCyan:"#0891b2",brightWhite:"#ffffff"};
+  const term=new Terminal({
+    fontFamily:q.get("font")||"Cascadia Mono, Consolas, 'Courier New', monospace",
+    fontSize:+(q.get("size")||14),cursorBlink:true,scrollback:10000,allowProposedApi:false,
+    theme:light?lightT:dark,rightClickSelectsWord:false,macOptionIsMeta:false
+  });
+  const fit=new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(document.getElementById("t"));
+  const send=m=>{if(wv)wv.postMessage(m);};
+  let lastC=0,lastR=0;
+  function doFit(){
+    try{fit.fit();}catch(e){}
+    if(term.cols!==lastC||term.rows!==lastR){lastC=term.cols;lastR=term.rows;send({t:"size",c:term.cols,r:term.rows});}
+  }
+  new ResizeObserver(()=>{clearTimeout(doFit.t);doFit.t=setTimeout(doFit,60);}).observe(document.getElementById("t"));
+  doFit();
+  term.onData(d=>send({t:"in",d}));
+  term.onBinary(d=>send({t:"in",d}));
+  // Kopieren/Einfügen wie in PuTTY: Rechtsklick kopiert die Markierung bzw. fügt ein; dazu Strg+Umschalt+C/V
+  const copySel=()=>{const s=term.getSelection();if(s){send({t:"copy",d:s});term.clearSelection();return true;}return false;};
+  document.addEventListener("contextmenu",e=>{e.preventDefault();if(!copySel())send({t:"paste"});term.focus();});
+  term.attachCustomKeyEventHandler(e=>{
+    if(e.type!=="keydown")return true;
+    if(e.ctrlKey&&e.shiftKey&&(e.code==="KeyC")){copySel();return false;}
+    if(e.ctrlKey&&e.shiftKey&&(e.code==="KeyV")){send({t:"paste"});return false;}
+    if(e.shiftKey&&e.code==="Insert"){send({t:"paste"});return false;}
+    if(e.ctrlKey&&e.code==="Insert"){copySel();return false;}
+    return true;
+  });
+  if(wv)wv.addEventListener("message",e=>{
+    const m=e.data;if(!m)return;
+    if(m.t==="o")term.write(m.d);
+    else if(m.t==="info")term.write("\r\n\x1b[90m"+m.d+"\x1b[0m\r\n");
+    else if(m.t==="clear")term.reset();
+    else if(m.t==="focus")term.focus();
+    else if(m.t==="fit"){lastC=0;doFit();}
+  });
+  window.addEventListener("focus",()=>term.focus());
+  send({t:"ready",c:term.cols,r:term.rows});
+  term.focus();
+})();
+</script>
+</body>
+</html>

@@ -98,7 +98,7 @@ jobs:
           dotnet build csharp/RoyalLauncher/RoyalLauncher.csproj -c Release -p:Version=${{ steps.ver.outputs.version }} -o dist-net
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem dist-net | Format-Table Name, Length
-          foreach ($f in 'RoyalLauncher.exe', 'RoyalLauncher.exe.config', 'wartung\Wartungstool.html', 'Microsoft.Web.WebView2.Wpf.dll') {
+          foreach ($f in 'RoyalLauncher.exe', 'RoyalLauncher.exe.config', 'wartung\Wartungstool.html', 'terminal\terminal.html', 'terminal\xterm.js', 'Renci.SshNet.dll', 'Microsoft.Web.WebView2.Wpf.dll') {
             if (-not (Test-Path (Join-Path dist-net $f))) { throw "Fehlt im Build: $f" }
           }
           foreach ($a in 'win-x64', 'win-x86', 'win-arm64') {

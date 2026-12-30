@@ -62,7 +62,9 @@ namespace RoyalLauncher
             BtnSessClose.Click += (s, e) => { if (_active != null) CloseSession(_active); };
             BtnSessReconnect.Click += (s, e) => { if (_active != null) Reconnect(_active); };
             BtnSessFit.Click += (s, e) => { if (_active != null) RepairSize(_active); };
-            BtnSessFull.Click += (s, e) => { if (_active?.IsConnected == true) SetAx(_active.Ax.Ocx, "FullScreen", true); };
+            BtnSessFull.Click += (s, e) => { if (_active?.IsConnected == true && _active.IsRdp) SetAx(_active.Ax.Ocx, "FullScreen", true); };
+            BtnSessBack.Click += (s, e) => { try { if (_active?.Web?.CanGoBack == true) _active.Web.GoBack(); } catch { } };
+            BtnSessWart.Click += (s, e) => ToggleWartPanel();
             BtnSessFiles.Click += (s, e) => { if (_active != null) SessionAction(_active, "SendFiles"); };
             BtnSessType.Click += (s, e) => { if (_active != null) SessionAction(_active, "TypeClip"); };
             BtnSessMore.Click += (s, e) => { if (_active != null) ShowSessionMenu(_active, BtnSessMore); };
@@ -164,6 +166,8 @@ namespace RoyalLauncher
             };
             s.Panel = panel;
             s.Wfh = new System.Windows.Forms.Integration.WindowsFormsHost { Child = panel };
+            s.View = s.Wfh;
+            s.Wart = TakePendingWart();
             s.Box = new Grid();
             s.Box.Children.Add(s.Wfh);
             BuildOverlay(s);
@@ -188,6 +192,7 @@ namespace RoyalLauncher
             SelectSession(s);
             if (!IsActive) Activate();
             _sessTimer.Start();
+            AfterSessionOpened(s);
             Log.Write($"RDP im Launcher: {c.Name} -> {s.Address} (Konto: {login.Label}, Benutzer: {user})");
         }
 
@@ -243,7 +248,7 @@ namespace RoyalLauncher
             var now = DateTime.Now;
             foreach (var s in _sessions.ToArray())
             {
-                if (s.State != "Connecting" && s.State != "Connected") continue;
+                if (!s.IsRdp || (s.State != "Connecting" && s.State != "Connected")) continue;
                 int st = -1;
                 try { var v = GetAx(s.Ax.Ocx, "Connected"); if (v != null) st = Convert.ToInt32(v); } catch { }
                 if (st == 1 || st == 2) s.Seen = true;
@@ -277,7 +282,7 @@ namespace RoyalLauncher
 
         void UpdateResolution(RdpSession s)
         {
-            if (!s.IsConnected || SessArea.Visibility != Visibility.Visible) return;
+            if (!s.IsRdp || !s.IsConnected || SessArea.Visibility != Visibility.Visible) return;
             var z = PixelSize();
             var key = $"{z.W}x{z.H}@{z.Scale}";
             if (s.SizeKey == key) return;
@@ -299,6 +304,7 @@ namespace RoyalLauncher
 
         void RepairSize(RdpSession s)
         {
+            if (!s.IsRdp) { if (s.Kind == "SSH") PostTerm(s, new Newtonsoft.Json.Linq.JObject { ["t"] = "fit" }); return; }
             if (!s.IsConnected) { Reconnect(s); return; }
             if (s.SmartSized) SetSmartSizing(s, false, true);
             var z = PixelSize();
@@ -325,6 +331,8 @@ namespace RoyalLauncher
 
         void Reconnect(RdpSession s)
         {
+            if (s.Kind == "SSH") { ReconnectSsh(s); return; }
+            if (s.Kind == "Web") { ReloadWeb(s); return; }
             if (s.State == "Connected" || s.State == "Connecting")
             {
                 s.Pending = "Reconnect";
@@ -391,7 +399,7 @@ namespace RoyalLauncher
                 bool vis = x == s;
                 // Hidden statt Collapsed: das RDP-Fenster behält seine Größe und wird nur ausgeblendet
                 x.Box.Visibility = vis ? Visibility.Visible : Visibility.Hidden;
-                x.Wfh.Visibility = vis && x.State != "Disconnected" && x.State != "Failed" ? Visibility.Visible : Visibility.Hidden;
+                x.View.Visibility = vis && x.State != "Disconnected" && x.State != "Failed" ? Visibility.Visible : Visibility.Hidden;
             }
             if (s != null)
             {
@@ -399,7 +407,7 @@ namespace RoyalLauncher
                 if (SessArea.Visibility != Visibility.Visible) { SessArea.Visibility = Visibility.Visible; Anim.To(SessArea, OpacityProperty, 1, 220, 0.4); }
                 UpdateSessionToolbar();
                 s.ResizeAt = DateTime.Now;
-                try { if (s.IsConnected) s.Ax.Focus(); } catch { }
+                FocusSession(s);
                 try { s.Tab.BringIntoView(); } catch { }
             }
             else
@@ -408,6 +416,37 @@ namespace RoyalLauncher
                 if (RootGrid.Visibility != Visibility.Visible) { RootGrid.Visibility = Visibility.Visible; Anim.To(RootGrid, OpacityProperty, 1, 240, 0.3); }
             }
             UpdateTabs();
+            UpdateWartPanel();
+        }
+
+        void FocusSession(RdpSession s)
+        {
+            if (s == null || !s.IsConnected) return;
+            try
+            {
+                if (s.IsRdp) s.Ax.Focus();
+                else { s.Web?.Focus(); if (s.Kind == "SSH") PostTerm(s, new Newtonsoft.Json.Linq.JObject { ["t"] = "focus" }); }
+            }
+            catch { }
+        }
+
+        void DisposeSessionView(RdpSession s)
+        {
+            if (s.IsRdp)
+            {
+                try { if (Convert.ToInt32(GetAx(s.Ax.Ocx, "Connected") ?? 0) != 0) Com.Call(s.Ax.Ocx, "Disconnect"); } catch { }
+                try { s.Wfh.Child = null; } catch { }
+                try { s.Ax.Dispose(); } catch { }
+                try { s.Panel?.Dispose(); } catch { }
+                try { s.Wfh.Dispose(); } catch { }
+            }
+            else
+            {
+                try { s.Ssh?.Dispose(); } catch { }
+                s.Ssh = null;
+                try { s.Web?.Dispose(); } catch { }
+            }
+            s.Pw = null;
         }
 
         void CloseSession(RdpSession s)
@@ -415,18 +454,14 @@ namespace RoyalLauncher
             int idx = _sessions.IndexOf(s);
             if (idx < 0) return;
             s.State = "Closed";
-            try { if (Convert.ToInt32(GetAx(s.Ax.Ocx, "Connected") ?? 0) != 0) Com.Call(s.Ax.Ocx, "Disconnect"); } catch { }
+            if (_wartCloseAfter == s) _wartCloseAfter = null;
             _sessions.RemoveAt(idx);
             SessHosts.Children.Remove(s.Box);
-            try { s.Wfh.Child = null; } catch { }
-            try { s.Ax.Dispose(); } catch { }
-            try { s.Panel?.Dispose(); } catch { }
-            try { s.Wfh.Dispose(); } catch { }
-            s.Pw = null;
+            DisposeSessionView(s);
             var tab = s.Tab;
             tab.IsHitTestVisible = false;
             Anim.To(tab, OpacityProperty, 0, 160, null, EasingMode.EaseIn, (a, e) => PnlSessTabs.Children.Remove(tab));
-            Log.Write("RDP im Launcher geschlossen: " + s.Title);
+            Log.Write($"{s.Kind} im Launcher geschlossen: " + s.Title);
             if (_active == s) SelectSession(_sessions.Count > 0 ? _sessions[Math.Max(0, Math.Min(idx, _sessions.Count) - 1)] : null);
             else UpdateTabs();
         }
@@ -435,9 +470,8 @@ namespace RoyalLauncher
         {
             foreach (var s in _sessions.ToArray())
             {
-                try { Com.Call(s.Ax.Ocx, "Disconnect"); } catch { }
-                try { s.Ax.Dispose(); } catch { }
-                s.Pw = null;
+                if (s.IsRdp) { try { Com.Call(s.Ax.Ocx, "Disconnect"); } catch { } try { s.Ax.Dispose(); } catch { } s.Pw = null; }
+                else DisposeSessionView(s);
             }
             _sessions.Clear();
         }
@@ -457,7 +491,8 @@ namespace RoyalLauncher
             var bp = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
             var b1 = new Button { Style = (Style)FindResource("Primary"), Content = "Neu verbinden", Margin = new Thickness(0, 0, 8, 0) };
             var b2 = new Button { Content = "Tab schließen", Margin = new Thickness(0, 0, 8, 0) };
-            var b3 = new Button { Style = (Style)FindResource("Ghost"), Content = "Mit mstsc öffnen", ToolTip = "Diese Verbindung im normalen Remotedesktop-Fenster öffnen" };
+            var b3 = new Button { Style = (Style)FindResource("Ghost"), Content = s.IsRdp ? "Mit mstsc öffnen" : s.Kind == "SSH" ? "Extern öffnen" : "Im Browser öffnen",
+                ToolTip = s.IsRdp ? "Diese Verbindung im normalen Remotedesktop-Fenster öffnen" : "Diese Verbindung außerhalb des Launchers öffnen" };
             b1.Click += (a, e) => Reconnect(s);
             b2.Click += (a, e) => CloseSession(s);
             b3.Click += (a, e) => SessionAction(s, "Mstsc");
@@ -478,13 +513,13 @@ namespace RoyalLauncher
                 s.OvTitle.Text = s.State == "Failed" ? "Verbindung nicht möglich" : "Sitzung getrennt";
                 s.OvIcon.Text = s.State == "Failed" ? "" : "";
                 s.OvSub.Text = $"{s.Title} · {s.HostName}\n{s.Message}";
-                s.Wfh.Visibility = Visibility.Hidden;
+                s.View.Visibility = Visibility.Hidden;
                 if (s.Overlay.Visibility != Visibility.Visible) { s.Overlay.Visibility = Visibility.Visible; Anim.To(s.Overlay, OpacityProperty, 1, 320, 0); }
             }
             else
             {
                 s.Overlay.Visibility = Visibility.Collapsed;
-                if (_active == s) s.Wfh.Visibility = Visibility.Visible;
+                if (_active == s) s.View.Visibility = Visibility.Visible;
             }
             if (_active == s) UpdateSessionToolbar();
         }
@@ -496,9 +531,16 @@ namespace RoyalLauncher
             TxtSessTitle.Text = s.Title;
             var state = s.State == "Connected" ? "verbunden" : s.State == "Disconnected" ? "getrennt" : s.State == "Failed" ? "Fehler" : "verbinde …";
             var cust = (s.Conn.DocName ?? "").Split('\\', '/').LastOrDefault() ?? "";
-            TxtSessSub.Text = string.Join("   ·   ", new[] { s.Address, s.User, cust, state }.Where(x => !string.IsNullOrEmpty(x)));
+            var addr = s.Kind == "Web" ? (s.Web?.Source?.ToString() ?? s.Url) : s.Address;
+            if (s.Kind == "Web" && s.State == "Connected") state = s.Web?.CoreWebView2?.DocumentTitle ?? "";
+            TxtSessSub.Text = string.Join("   ·   ", new[] { addr, s.User, cust, state }.Where(x => !string.IsNullOrEmpty(x)));
             DotSess.Fill = s.TabDot.Fill;
-            BtnSessFull.IsEnabled = BtnSessType.IsEnabled = BtnSessFiles.IsEnabled = s.IsConnected;
+            BtnSessFull.IsEnabled = BtnSessFiles.IsEnabled = s.IsConnected && s.IsRdp;
+            BtnSessType.IsEnabled = s.IsConnected;
+            BtnSessFit.Visibility = s.Kind != "Web" ? Visibility.Visible : Visibility.Collapsed;
+            BtnSessFull.Visibility = BtnSessFiles.Visibility = s.IsRdp ? Visibility.Visible : Visibility.Collapsed;
+            BtnSessBack.Visibility = s.Kind == "Web" ? Visibility.Visible : Visibility.Collapsed;
+            BtnSessBack.IsEnabled = s.Web?.CanGoBack == true;
         }
 
         // ---------------------------------------------------------------- Sitzungsmenü (wie in RDM)
@@ -507,6 +549,7 @@ namespace RoyalLauncher
             bool on = s.IsConnected;
             var cm = new ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             void Add(string h, string g, string act, bool en = true, string gesture = null) => cm.Items.Add(ConnFlyout.NewMenuItem(h, g, () => SessionAction(s, act), en, gesture));
+            if (!s.IsRdp) { ShowOtherSessionMenu(s, cm); return; }
             Add("Neu verbinden", "", "Reconnect");
             var sw = ConnFlyout.NewMenuItem("Konto wechseln (neu verbinden)", "\uE748", () => { });
             foreach (var (label, l) in SessionLoginChoices(s))
@@ -550,6 +593,7 @@ namespace RoyalLauncher
 
         void SessionAction(RdpSession s, string act)
         {
+            if (!s.IsRdp && (act == "CAD" || act == "SendFiles" || act == "Smart" || act == "Full")) return;
             switch (act)
             {
                 case "Reconnect": Reconnect(s); break;
@@ -574,13 +618,30 @@ namespace RoyalLauncher
                 case "CopyHost": if (ClipboardGuard.SetText(s.HostName)) SessionToast("Host kopiert: " + s.HostName); break;
                 case "CopyUser": if (!string.IsNullOrEmpty(s.User) && ClipboardGuard.SetText(s.User)) SessionToast("Benutzer kopiert: " + s.User); break;
                 case "CopyPw": if (_clip.CopySecret(s.Pw, _settings.ClipboardClearSeconds)) SessionToast($"Passwort kopiert – wird in {_settings.ClipboardClearSeconds} s geleert"); break;
-                case "Duplicate": try { OpenRdpSession(s.Conn, s.Login); } catch (Exception ex) { ShowError(Log.Inner(ex)); } break;
+                case "Duplicate":
+                    try { if (s.IsRdp) OpenRdpSession(s.Conn, s.Login); else if (s.Kind == "SSH") OpenSshSession(s.Conn, s.Login); else OpenWebSession(s.Conn, s.Login, s.Url); }
+                    catch (Exception ex) { ShowError(Log.Inner(ex)); }
+                    break;
                 case "Mstsc":
                     var c = s.Conn; var l = s.Login;
-                    CloseSession(s);
-                    try { _ext.StartRdp(c, l, ChkRdpAdmin.IsChecked == true); } catch (Exception ex) { ShowError(Log.Inner(ex)); }
+                    if (s.IsRdp) CloseSession(s);
+                    try
+                    {
+                        if (s.IsRdp) _ext.StartRdp(c, l, ChkRdpAdmin.IsChecked == true);
+                        else if (s.Kind == "SSH") _ext.StartSsh(c, l);
+                        else System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(s.Web?.Source?.ToString() ?? s.Url) { UseShellExecute = true });
+                    }
+                    catch (Exception ex) { ShowError(Log.Inner(ex)); }
                     break;
-                case "Disconnect": s.Pending = ""; try { Com.Call(s.Ax.Ocx, "Disconnect"); } catch { } break;
+                case "Disconnect":
+                    s.Pending = "";
+                    if (s.IsRdp) { try { Com.Call(s.Ax.Ocx, "Disconnect"); } catch { } }
+                    else if (s.Kind == "SSH") { s.Ssh?.Dispose(); s.Ssh = null; s.State = "Disconnected"; s.Message = "Getrennt."; SetSessionVisual(s); }
+                    break;
+                case "CopyUrl": if (ClipboardGuard.SetText(s.Web?.Source?.ToString() ?? s.Url)) SessionToast("Adresse kopiert"); break;
+                case "Fill": FillWebLogin(s, true); break;
+                case "TypeUser": TypeIntoSession(s, s.User, "Benutzer"); break;
+                case "DevTools": try { s.Web?.CoreWebView2?.OpenDevToolsWindow(); } catch { } break;
                 case "Close": CloseSession(s); break;
                 case "CloseOthers": foreach (var x in _sessions.ToArray()) if (x != s) CloseSession(x); SelectSession(s); break;
             }
@@ -652,7 +713,7 @@ namespace RoyalLauncher
             HideFlyouts(true);
             if (_active != s) SelectSession(s);
             Activate();
-            try { s.Ax.Focus(); } catch { }
+            FocusSession(s);
             return true;
         }
 
@@ -661,6 +722,17 @@ namespace RoyalLauncher
             if (string.IsNullOrEmpty(text)) { SessionToast(what + " ist leer"); return; }
             if (KeyTyper.Busy) { SessionToast("Es wird noch getippt …"); return; }
             if (text.Length > 2000 && MessageBox.Show(this, $"{text.Length} Zeichen als Tastatureingabe senden? Das kann eine Weile dauern.", "RoyalLauncher", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (s.Kind == "SSH")
+            {
+                // direkt in die SSH-Verbindung schreiben – kein Umweg über die Tastatur
+                if (!s.IsConnected || s.Ssh == null) { SessionToast("Keine verbundene Sitzung"); return; }
+                s.Ssh.Send(text.Replace("\r\n", "\r").Replace('\n', '\r'));
+                if (_active != s) SelectSession(s);
+                FocusSession(s);
+                SessionToast(what + " gesendet");
+                return;
+            }
+            if (s.Kind == "Web") { TypeIntoWeb(s, text, what); return; }
             if (!EnterSessionInput(s)) return;
             if (KeyTyper.TypeAsync(text, 450, _settings.TypeDelayMs))
             {
@@ -695,7 +767,7 @@ namespace RoyalLauncher
             {
                 if (_active == null || !_active.IsConnected || !IsActive) return;
                 if (_flyL?.IsOpenState == true || _flyR?.IsOpenState == true) return;
-                try { _active.Ax.Focus(); } catch { }
+                FocusSession(_active);
             }));
         }
 

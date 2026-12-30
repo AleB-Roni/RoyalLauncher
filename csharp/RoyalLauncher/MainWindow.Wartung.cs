@@ -33,7 +33,7 @@ namespace RoyalLauncher
             try
             {
                 _wartung = new WartungWindow(dir, OnWartungMessage) { Icon = Icon };
-                _wartung.Closed += (s, e) => _wartung = null;
+                _wartung.Closed += (s, e) => { _wartung = null; _wstate = null; UpdateWartPanel(); };
                 _wartung.Show();
             }
             catch (Exception ex) { _wartung = null; ShowError("Das Wartungsfenster konnte nicht erstellt werden:\n\n" + Log.Inner(ex) + "\n\nIst die Microsoft Edge WebView2 Runtime installiert?"); }
@@ -173,12 +173,16 @@ namespace RoyalLauncher
             try { m = JObject.Parse(json); } catch { return; }
             var cmd = (string)m["cmd"];
             if (string.IsNullOrEmpty(cmd)) return;
+            // Stand der laufenden Wartung (ohne Antwort) – für das Wartungs-Panel in den Sitzungen
+            if (cmd == "wstate") { OnWartState(m["state"] as JObject); return; }
+            // Aus dem Panel angestoßen: Dialoge (Kontoauswahl) über dem Hauptfenster zeigen
+            Window owner = (bool?)m["panel"] == true ? (Window)this : w;
             var reply = new JObject { ["id"] = m["id"], ["ok"] = true, ["data"] = null, ["error"] = "" };
             try
             {
                 switch (cmd)
                 {
-                    case "hello": reply["data"] = new JObject { ["version"] = Version, ["loaded"] = _docs.Count }; break;
+                    case "hello": reply["data"] = new JObject { ["version"] = Version, ["loaded"] = _docs.Count, ["features"] = new JArray("wstate", "webTab", "devOpen") }; break;
                     case "match": reply["data"] = FindWartungMatches((string)m["cust"], m["devices"] as JArray, (string)m["docKey"]); break;
                     case "docs": reply["data"] = WartungDocs(); break;
                     case "loadDoc": reply["data"] = OpenWartungDoc((string)m["key"], (string)m["name"]); break;
@@ -186,7 +190,8 @@ namespace RoyalLauncher
                     {
                         var key = (string)m["key"];
                         var c = _docs.Values.SelectMany(d => d.Conns).FirstOrDefault(x => ConnKey(x) == key) ?? throw new Exception("Verbindung nicht (mehr) geladen.");
-                        reply["data"] = StartFromWartung(w, c, (bool?)m["choose"] == true);
+                        _pendingWart = WartFromMessage(m);
+                        reply["data"] = StartFromWartung(owner, c, (bool?)m["choose"] == true);
                         break;
                     }
                     case "openHost":
@@ -194,6 +199,7 @@ namespace RoyalLauncher
                         // RDP-Ziele, die im Wartungstool selbst gepflegt sind: passende Royal-Verbindung bevorzugen
                         var host = (string)m["host"] ?? "";
                         var hk = HostKey(host);
+                        _pendingWart = WartFromMessage(m);
                         var c = _docs.Values.SelectMany(d => d.Conns).FirstOrDefault(x => x.Proto == "RDP" && hk != "" && HostKey(x.Host) == hk);
                         if (c == null)
                         {
@@ -210,12 +216,12 @@ namespace RoyalLauncher
                                 var login = ma != null && string.IsNullOrEmpty(user)
                                     ? new Login { Kind = "Main", User = ma.Value.User, Password = ma.Value.Password, Label = "Hauptadmin" }
                                     : new Login { Kind = "None", User = user ?? "", Password = "", Label = "aus dem Wartungstool" };
-                                StartConnection(c, login, false, w);
+                                StartConnection(c, login, false, owner);
                                 reply["data"] = true;
                                 break;
                             }
                         }
-                        reply["data"] = StartFromWartung(w, c, (bool?)m["choose"] == true);
+                        reply["data"] = StartFromWartung(owner, c, (bool?)m["choose"] == true);
                         break;
                     }
                     case "loadCustomer":
@@ -225,16 +231,35 @@ namespace RoyalLauncher
                         reply["data"] = f.Name;
                         break;
                     }
-                    case "openUrl": WartungWindow.ExternalLink((string)m["url"]); reply["data"] = true; break;
+                    case "openUrl":
+                    {
+                        var url = ToWebUrl((string)m["url"]);
+                        if ((bool?)m["tab"] != true || url == null || !_settings.GetBool("WebEmbedded", true)) { WartungWindow.ExternalLink((string)m["url"]); reply["data"] = true; break; }
+                        _pendingWart = WartFromMessage(m);
+                        // gibt es eine Royal-Web-Verbindung zum selben Host, deren Anmeldung verwenden
+                        var hk = HostKey(url);
+                        var rc = _docs.Values.SelectMany(d => d.Conns).FirstOrDefault(x => x.Proto == "Web" && hk != "" && HostKey(x.Host) == hk);
+                        var docKey = (string)m["docKey"];
+                        if (string.IsNullOrEmpty(docKey)) docKey = CustomerDocKeys((string)m["cust"]).FirstOrDefault() ?? _doc?.Key;
+                        var c = new ConnEntry { Name = (string)m["name"] ?? url, Host = url, Proto = "Web", Typ = "Web", DocKey = rc?.DocKey ?? docKey, Id = rc?.Id, CredVia = rc?.CredVia ?? "", CredName = rc?.CredName,
+                            Username = rc?.Username, Path = rc?.Path ?? "", DocName = rc?.DocName ?? (docKey != null && _docs.ContainsKey(docKey) ? _docs[docKey].Name : "") };
+                        Decorate(c, _settings.ConnFavs);
+                        var login = rc != null ? _logins.Default(rc) : Login.None();
+                        OpenWebSession(c, login, url);
+                        reply["data"] = true;
+                        break;
+                    }
                     default: throw new Exception("Unbekannter Befehl: " + cmd);
                 }
             }
             catch (Exception ex)
             {
+                _pendingWart = null;
                 reply["ok"] = false;
                 reply["error"] = Log.Inner(ex);
                 Log.Write($"Wartung ({cmd}): {Log.Inner(ex)}");
             }
+            _pendingWart = null;
             w.Post(reply.ToString(Formatting.None));
         }
 

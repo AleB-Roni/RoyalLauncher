@@ -631,7 +631,10 @@
             </StackPanel>
           </Border>
           <StackPanel Grid.Column="3" Orientation="Horizontal">
-            <Button x:Name="BtnSessReconnect" Style="{StaticResource Ghost}" ToolTip="Neu verbinden">
+            <Button x:Name="BtnSessBack" Style="{StaticResource Ghost}" ToolTip="Zurück" Visibility="Collapsed">
+              <TextBlock Text="&#xE72B;" Style="{StaticResource Icon}"/>
+            </Button>
+            <Button x:Name="BtnSessReconnect" Style="{StaticResource Ghost}" ToolTip="Neu verbinden / neu laden">
               <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}"/>
             </Button>
             <Button x:Name="BtnSessFit" Style="{StaticResource Ghost}" ToolTip="Auflösung an die Fenstergröße anpassen (falls nötig: neu verbinden)">
@@ -653,6 +656,12 @@
               <TextBlock Text="&#xE711;" Style="{StaticResource Icon}"/>
             </Button>
             <Border Width="1" Background="{DynamicResource Line}" Margin="6,6"/>
+            <Button x:Name="BtnSessWart" Style="{StaticResource Ghost}" Visibility="Collapsed" ToolTip="Wartung: Prüfpunkte des Geräts neben der Sitzung ausfüllen (abgeglichen mit dem Wartungsfenster)">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE9D5;" Style="{StaticResource Icon}" Foreground="{DynamicResource Accent}" Margin="0,0,8,0"/>
+                <TextBlock Text="Wartung" FontWeight="SemiBold"/>
+              </StackPanel>
+            </Button>
             <Button x:Name="BtnSessPw" Style="{StaticResource Ghost}" ToolTip="Passwörter suchen (Maus an den rechten Rand)">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE8D7;" Style="{StaticResource Icon}" Foreground="{DynamicResource KeyIcon}" Margin="0,0,8,0"/>
@@ -666,11 +675,14 @@
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="7"/>
           <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="7"/>
         </Grid.ColumnDefinitions>
         <Border x:Name="EdgeL" Background="{DynamicResource Line}" Cursor="Hand" ToolTip="Verbindungen"/>
         <Grid Grid.Column="1" x:Name="SessHosts" Background="#0B0D12" ClipToBounds="True"/>
-        <Border Grid.Column="2" x:Name="EdgeR" Background="{DynamicResource Line}" Cursor="Hand" ToolTip="Passwörter"/>
+        <Border Grid.Column="2" x:Name="WartHost" Width="370" Visibility="Collapsed" Background="{DynamicResource CardBg}"
+                BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0"/>
+        <Border Grid.Column="3" x:Name="EdgeR" Background="{DynamicResource Line}" Cursor="Hand" ToolTip="Passwörter"/>
       </Grid>
     </Grid>
   </Grid>

@@ -27,26 +27,9 @@ namespace RoyalLauncher.Wartung
             return null;
         }
 
-        static bool _loaderSet;
-
-        /// <summary>WebView2Loader.dll passend zur Prozessarchitektur wählen (sonst 0x8007000B "falsches Format").</summary>
-        static void SetLoaderPath()
-        {
-            if (_loaderSet) return;
-            _loaderSet = true;
-            var arch = !Environment.Is64BitProcess ? "win-x86" : "win-x64";
-            try { if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64) arch = "win-arm64"; } catch { }
-            var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes", arch, "native");
-            if (File.Exists(Path.Combine(dir, "WebView2Loader.dll")))
-            {
-                try { CoreWebView2Environment.SetLoaderDllFolderPath(dir); Log.Write("WebView2-Loader: " + arch); }
-                catch (Exception ex) { Log.Write("WebView2-Loader nicht gesetzt: " + ex.Message); }
-            }
-        }
-
         public WartungWindow(string dir, Action<WartungWindow, string> onMessage)
         {
-            SetLoaderPath();
+            WebViewSetup.Prepare();
             _onMessage = onMessage;
             Title = $"RoyalLauncher {MainWindow.Version} – Wartung";
             var wa = SystemParameters.WorkArea;
@@ -54,10 +37,7 @@ namespace RoyalLauncher.Wartung
             Height = Math.Min(900, wa.Height * 0.9);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = ThemeManager.MakeBrush("#08090D");
-            _wv.CreationProperties = new CoreWebView2CreationProperties
-            {
-                UserDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RoyalLauncher", "WebView2"),
-            };
+            _wv.CreationProperties = WebViewSetup.Props();
             _wv.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 8, 9, 13);
             Content = _wv;
             _wv.CoreWebView2InitializationCompleted += (s, e) =>

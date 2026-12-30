@@ -714,8 +714,30 @@ namespace RoyalLauncher
                         }
                         _ext.StartRdp(c, login, ChkRdpAdmin.IsChecked == true);
                         break;
-                    case "SSH": _ext.StartSsh(c, login); break;
-                    case "Web": _ext.StartWeb(c, login); break;
+                    case "SSH":
+                        if (_settings.GetBool("SshEmbedded", true))
+                        {
+                            try { OpenSshSession(c, login); return true; }
+                            catch (Exception ex)
+                            {
+                                Log.Write("SSH im Launcher nicht möglich – externer Client wird verwendet: " + Log.Inner(ex));
+                                Toast("SSH im Launcher nicht möglich – öffne externes Terminal");
+                            }
+                        }
+                        _ext.StartSsh(c, login);
+                        break;
+                    case "Web":
+                        if (_settings.GetBool("WebEmbedded", true))
+                        {
+                            try { OpenWebSession(c, login); return true; }
+                            catch (Exception ex)
+                            {
+                                Log.Write("Web im Launcher nicht möglich – Browser wird verwendet: " + Log.Inner(ex));
+                                Toast("Webseite im Launcher nicht möglich – öffne Browser");
+                            }
+                        }
+                        _ext.StartWeb(c, login);
+                        break;
                 }
             }
             catch (Exception ex) { ShowError($"Verbindung '{c.Name}' konnte nicht gestartet werden:\n\n{Log.Inner(ex)}"); return false; }
