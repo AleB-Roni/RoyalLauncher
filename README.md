@@ -51,14 +51,16 @@ Der Programmordner muss beschreibbar sein (z. B. `Dokumente\RoyalLauncher`, nich
 
 RDP-Verbindungen öffnen als **Tabs im RoyalLauncher** – ähnlich wie in Royal TS oder Remote Desktop Manager. Mehrere Sitzungen laufen parallel (*+* in der Tab-Leiste öffnet weitere), der Tab **Start** führt jederzeit zurück zur gewohnten Startseite zum Suchen und Kopieren.
 
-- **Links – Verbindungen:** Knopf *Verbindungen* oder Maus an den linken Rand. Zeigt die Ordnerstruktur des Royal-Dokuments der Sitzung (der Ordner der aktuellen Verbindung ist aufgeklappt), mit Suche und Auswahl anderer geladener Dokumente. Klick verbindet (RDP als neuer Tab, SSH/Web wie bisher), Rechtsklick: Konto wählen, Host/Benutzer/Passwort kopieren.
+- **Links – Verbindungen:** Knopf *Verbindungen* oder Maus an den linken Rand. Zeigt die Ordnerstruktur des Royal-Dokuments der Sitzung (der Ordner der aktuellen Verbindung ist aufgeklappt), mit Suche und Auswahl anderer geladener Dokumente. Klick verbindet (als neuer Tab), Rechtsklick: Konto wählen, Host/Benutzer/Passwort kopieren.
 - **Rechts – Passwörter:** Knopf *Passwörter* oder Maus an den rechten Rand. Suche im Kundenordner, im ganzen Dokument oder in allen Kunden. Klick/Enter kopiert das Passwort (wird nach der eingestellten Zeit geleert), Rechtsklick/Umschalt+Enter den Benutzer. Die Zwischenablage wird in die Sitzung übertragen.
 - Beide Panels legen sich über die Sitzung und verschwinden nach der Auswahl, mit Esc oder beim Klick in die Sitzung.
 - Leiste oben: Neu verbinden, Vollbild (zurück über die Verbindungsleiste oder `Strg+Alt+Pause`), Trennen. Tab schließen auch per Mittelklick.
 - Ohne gespeichertes Passwort fragt der Launcher Benutzer und Passwort für die Sitzung ab (nicht gespeichert).
 - **Sitzungsmenü** (Knopf *…* oder Rechtsklick auf den Tab): neu verbinden, Auflösung anpassen, Bild skalieren, Strg+Alt+Entf, Sitzung duplizieren, in mstsc öffnen, trennen, andere Tabs schließen. Stimmt die Größe nicht, hilft der Knopf *Auflösung anpassen* neben *Neu verbinden*.
 - **Eintippen** (Tastatur-Symbol): sendet den Text der Zwischenablage als Tastatureingabe – praktisch für Windows-Anmeldemasken, in die man nicht einfügen kann. Im Passwort-Panel tippt der Tastatur-Knopf bzw. `Strg+Enter` das Passwort direkt ein.
-- Wer lieber das normale Remotedesktop-Fenster nutzt: Haken *Im Launcher öffnen (Tabs)* bei den RDP-Optionen entfernen.
+- **SSH als Tab:** eingebautes Terminal (256 Farben, 10 000 Zeilen Verlauf). Anmeldung mit dem Konto der Verbindung, per Keyboard-Interactive (Rückfragen wie 2FA erscheinen als Dialog) oder mit eigenen Schlüsseln aus `%USERPROFILE%\.ssh` (ohne Passphrase). Den Host-Schlüssel bestätigt man beim ersten Verbinden; ändert er sich später, warnt der Launcher. Markieren + Rechtsklick kopiert, Rechtsklick ohne Markierung fügt ein (auch `Strg+Umschalt+C/V`). *Passwort senden* schreibt das Passwort direkt in die Verbindung.
+- **Webseiten als Tab:** eingebetteter Edge. HTTP-Anmeldungen (Switches, Drucker) werden einmal automatisch mit dem Konto beantwortet, Anmeldeformulare auf dem Host der Verbindung ausgefüllt (nicht abgeschickt). Bei selbst signierten Zertifikaten fragt der Launcher einmal pro Host und Zertifikat.
+- Wer lieber die externen Programme nutzt: in den Einstellungen unter *Verbinden* die Haken für RDP, SSH oder Web im Launcher entfernen.
 
 Verwendet das in Windows enthaltene Remotedesktop-Steuerelement (`mstscax.dll`); ist es nicht verfügbar, startet automatisch `mstsc`.
 
@@ -70,6 +72,7 @@ Der Knopf **Wartung** oben rechts (oder `Strg+M`) öffnet das Wartungstool in ei
 - Für jedes Gerät der laufenden Wartung sucht der Launcher die passende Royal-Verbindung – nach Gerätename (so wie in Royal TS benannt), Hostname/IP sowie RDP-Host und Web-Link aus der Vorlage. Gesucht wird im Royal-Dokument, dessen Name zum Kunden passt; gibt es keins, in allen geladenen Dokumenten.
 - Der Treffer erscheint als Chip am Gerät: **Klick** verbindet (RDP mit automatischer Anmeldung, Web mit Passwort in der Zwischenablage, SSH), **Rechtsklick** oder das Personen-Symbol daneben öffnet die Kontoauswahl: Hauptadmin, zugeordnetes Credential oder Suche in allen Credentials des Kunden. Mit dem Schalter *Konto wählen* in der Wartung wird bei jedem Verbinden gefragt. Bei mehreren Treffern öffnet der kleine Pfeil daneben die Auswahl.
 - Ist das Kundendokument ein Favorit, aber noch nicht geladen, bietet die Wartung an, es zu laden.
+- **Wartungs-Panel in der Sitzung:** Öffnet man eine Verbindung aus der Wartung, zeigt der Launcher die Prüfpunkte dieses Geräts rechts neben der Sitzung (Knopf *Wartung* blendet das Panel ein und aus). Eingaben dort landen sofort im Wartungsfenster und umgekehrt. *Fertig & weiter* markiert das Gerät als fertig und öffnet die Verbindung des nächsten offenen Geräts (Royal-Verbindung, RDP-Host oder Web-Link), *Überspringen* öffnet es ohne Markierung. Auf Wunsch wird der bisherige Tab dabei geschlossen. Web-Links der Geräte öffnen sich als Tab.
 - Kunden, Vorlagen und laufende Wartungen bleiben in `%LOCALAPPDATA%\RoyalLauncher\WebView2` gespeichert. Daten aus der bisherigen Browser-Version übernimmt man über *Mehr → Backup exportieren* im Browser und *Backup importieren* im Wartungsfenster.
 
 Benötigt die Microsoft Edge WebView2 Runtime (bei Windows 11 und aktuellem Windows 10 vorhanden). Für die PowerShell-Version aus dem Quellcode einmal `build\Build-Exe.ps1 -WebView2Only` ausführen.
@@ -128,5 +131,5 @@ Start-RoyalLauncher.cmd        PowerShell-Version direkt aus dem Quellcode start
 ## Voraussetzungen
 
 - Windows 10/11 (.NET Framework 4.8 und Windows PowerShell 5.1 sind vorinstalliert)
-- für das Wartungsfenster: Microsoft Edge WebView2 Runtime (bei Windows 11 und aktuellem Windows 10 vorhanden)
+- für Wartungsfenster, SSH- und Web-Tabs: Microsoft Edge WebView2 Runtime (bei Windows 11 und aktuellem Windows 10 vorhanden)
 - Royal-Module `RoyalServer.PowerShell` und `RoyalDocument.PowerShell` – im Release-ZIP enthalten

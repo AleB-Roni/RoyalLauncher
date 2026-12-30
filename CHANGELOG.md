@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.2.0
+- **Wartungs-Panel in der Sitzung:** Prüfpunkte des Geräts direkt neben der RDP-, SSH- oder Web-Sitzung ausfüllen, Abgleich mit dem Wartungsfenster in beide Richtungen. *Fertig & weiter* öffnet das nächste offene Gerät, auf Wunsch wird der bisherige Tab geschlossen
+- **SSH im Launcher:** eingebautes Terminal als Tab (SSH.NET + xterm.js), Host-Schlüssel-Prüfung, Passwort, Keyboard-Interactive und eigene Schlüssel
+- **Webseiten im Launcher:** als Tab im eingebetteten Edge, automatische HTTP-Anmeldung und Formular-Ausfüllen, Rückfrage bei selbst signierten Zertifikaten
+- Web-Links der Geräte im Wartungstool öffnen sich als Tab und gehören zum Gerät
+
 ## 3.1.1
 - Verbindungsliste: Favoriten-Stern und Symbol werden nicht mehr abgeschnitten (breitere Spalten), Kategorie des Symbols als Tooltip
 - Sortieren nach Symbol/Kategorie (Spalte „Kat.“) und allen anderen Spalten; Klick auf den Spaltenkopf: aufsteigend → absteigend → Standard. Die Sortierung bleibt beim Suchen und nach dem Neustart erhalten und gilt auch in der Kachelansicht
