@@ -7,6 +7,8 @@ namespace RoyalLauncher
 {
     public partial class App : Application
     {
+        public App() { SshLibs.Register(); }
+
         protected override void OnStartup(StartupEventArgs e)
         {
             DispatcherUnhandledException += OnUnhandled;

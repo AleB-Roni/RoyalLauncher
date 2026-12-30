@@ -20,6 +20,9 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <!-- Als 64-Bit-Prozess laufen (passend zu WebView2-Loader, RDP-Steuerelement und Royal-Modulen) -->
     <Prefer32Bit>false</Prefer32Bit>
+    <!-- keine Binding-Redirects: sie würden auch für die Royal-Module gelten (die eigene Versionen von System.Memory usw. mitbringen) -->
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <GenerateBindingRedirectsOutputType>false</GenerateBindingRedirectsOutputType>
   </PropertyGroup>
 
   <ItemGroup>
@@ -51,5 +54,15 @@
     <None Include="$(NuGetPackageRoot)microsoft.web.webview2\1.0.4078.44\runtimes\win-x86\native\WebView2Loader.dll" Link="runtimes\win-x86\native\WebView2Loader.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="$(NuGetPackageRoot)microsoft.web.webview2\1.0.4078.44\runtimes\win-arm64\native\WebView2Loader.dll" Link="runtimes\win-arm64\native\WebView2Loader.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
+
+  <!-- SSH.NET samt Abhängigkeiten in den Unterordner "ssh" (geladen über Core\SshLibs.cs), damit nichts davon neben der EXE
+       liegt und mit den Bibliotheken der Royal-Module kollidiert. Neben der EXE bleiben nur Newtonsoft.Json und WebView2. -->
+  <Target Name="SshLibsInSubfolder" AfterTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <ReferenceCopyLocalPaths Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' != '' and '%(ReferenceCopyLocalPaths.NuGetPackageId)' != 'Newtonsoft.Json' and '%(ReferenceCopyLocalPaths.NuGetPackageId)' != 'Microsoft.Web.WebView2'">
+        <DestinationSubDirectory>ssh\</DestinationSubDirectory>
+      </ReferenceCopyLocalPaths>
+    </ItemGroup>
+  </Target>
 
 </Project>

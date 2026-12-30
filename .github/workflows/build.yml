@@ -98,8 +98,12 @@ jobs:
           dotnet build csharp/RoyalLauncher/RoyalLauncher.csproj -c Release -p:Version=${{ steps.ver.outputs.version }} -o dist-net
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem dist-net | Format-Table Name, Length
-          foreach ($f in 'RoyalLauncher.exe', 'RoyalLauncher.exe.config', 'wartung\Wartungstool.html', 'terminal\terminal.html', 'terminal\xterm.js', 'Renci.SshNet.dll', 'Microsoft.Web.WebView2.Wpf.dll') {
+          foreach ($f in 'RoyalLauncher.exe', 'RoyalLauncher.exe.config', 'wartung\Wartungstool.html', 'terminal\terminal.html', 'terminal\xterm.js', 'ssh\Renci.SshNet.dll', 'ssh\BouncyCastle.Cryptography.dll', 'Microsoft.Web.WebView2.Wpf.dll') {
             if (-not (Test-Path (Join-Path dist-net $f))) { throw "Fehlt im Build: $f" }
+          }
+          # Neben der EXE dürfen keine Bibliotheken liegen, die auch die Royal-Module mitbringen
+          foreach ($f in 'System.Memory.dll', 'System.Buffers.dll', 'Microsoft.Bcl.AsyncInterfaces.dll', 'Microsoft.Extensions.Logging.Abstractions.dll', 'Renci.SshNet.dll') {
+            if (Test-Path (Join-Path dist-net $f)) { throw "Darf nicht neben der EXE liegen: $f" }
           }
           foreach ($a in 'win-x64', 'win-x86', 'win-arm64') {
             if (-not (Test-Path "dist-net\runtimes\$a\native\WebView2Loader.dll")) { throw "Fehlt im Build: runtimes\$a\native\WebView2Loader.dll" }
