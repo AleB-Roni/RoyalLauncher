@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.3.0
+- Wartung: Bei OK-Punkten bleibt das Textfeld nutzbar – ein eingetragener Wert wird übernommen (auch im Export), ohne Wert steht wie bisher „OK“ da
+- Wartung: **Verbindung selbst zuweisen** (Knopf „Zuweisen“ bzw. Stift am Gerät) – eine Royal-Verbindung suchen und auswählen oder eine eigene IP/Host (RDP, SSH) bzw. Webadresse eintragen. Die Zuweisung wird beim Kunden pro Gerät gespeichert und gilt auch für künftige Wartungen; „Fertig & weiter“ nutzt sie ebenfalls
+
 ## 3.2.1
 - SSH-Bibliotheken liegen jetzt im Unterordner `ssh` statt neben der EXE – sie können so nicht mit den Bibliotheken der Royal-Module kollidieren. Von 3.2.0 übrig gebliebene Dateien werden beim Start entfernt
 

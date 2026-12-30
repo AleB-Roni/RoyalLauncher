@@ -376,7 +376,6 @@ namespace RoyalLauncher
                 {
                     if (isOk) { ok.Background = ThemeManager.MakeBrush("#22C55E"); ok.Foreground = Brushes.White; ok.BorderBrush = ok.Background; }
                     else { ok.SetResourceReference(BackgroundProperty, "CardBg"); ok.SetResourceReference(ForegroundProperty, "Text"); ok.SetResourceReference(BorderBrushProperty, "Line"); }
-                    tb.IsEnabled = !isOk;
                 }
                 ok.Click += (a, e) => { isOk = !isOk; Paint(); if (!_wpUpdating) Send(new JObject { ["ok"] = isOk }); };
                 tb.TextChanged += (a, e) => { if (!_wpUpdating) Send(new JObject { ["value"] = tb.Text }); };

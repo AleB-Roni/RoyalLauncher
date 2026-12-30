@@ -415,14 +415,111 @@ function royalLoadDoc(rd,manual){
     .then(r=>{if(r==="loaded")royalMatch(true);else toast(`„${rd.name}“ wird geladen …`,"dl");})
     .catch(e=>toast(e.message,"x"));
 }
+// ─── Selbst zugewiesene Verbindungen ───
+// Pro Kunde und Gerätename gespeichert (c.conn), gilt damit für alle Wartungsarten und künftige Wartungen.
+// {kind:"royal",key,name,proto,host} | {kind:"host",proto:"RDP"|"SSH",host,user} | {kind:"url",url}
+const devConnKey=dev=>normKey(dev.name);
+function devConn(dev){
+  if(dev.conn)return dev.conn;
+  const c=ACTIVE&&custById(ACTIVE.custId);
+  return (c&&c.conn&&c.conn[devConnKey(dev)])||null;
+}
+function setDevConn(dev,v){
+  const c=ACTIVE&&custById(ACTIVE.custId);
+  if(c){c.conn=c.conn||{};if(v)c.conn[devConnKey(dev)]=v;else delete c.conn[devConnKey(dev)];delete dev.conn;saveDB();}
+  else if(v)dev.conn=v;else delete dev.conn;
+  touch();
+  if(RL)royalMatch(true);
+  if(RUN_REDRAW)RUN_REDRAW();
+}
+const connLabel=v=>v.kind==="royal"?`${v.proto||"Royal"} · ${v.name}`:v.kind==="url"?`Web · ${v.url}`:`${v.proto||"RDP"} · ${v.host}`;
+const OWN_ICON={RDP:"monitor",SSH:"server",Web:"link"};
+function openOwn(v,di,choose,panel){
+  const dev=ACTIVE&&ACTIVE.devices[di];
+  if(v.kind==="url"){openLink(v.url,di,panel);return;}
+  launchRdp({label:dev?dev.name:v.host,host:v.host,user:v.user||"",proto:v.proto||"RDP",dev:di,panel},choose);
+}
+function ownChip(v,di){
+  const k=v.kind==="url"?"Web":(v.proto||"RDP");
+  return h("button",{class:"rdp royal",title:`Selbst zugewiesen: ${connLabel(v)}`+(v.user?`\nBenutzer: ${v.user}`:"")+(RL&&k!=="Web"?"\nRechtsklick: Konto wählen":""),
+    onclick:e=>{e.stopPropagation();openOwn(v,di,false);},
+    oncontextmenu:e=>{e.preventDefault();e.stopPropagation();if(k!=="Web")openOwn(v,di,true);}},
+    ic(OWN_ICON[k]||"server",10),connLabel(v));
+}
+function assignBtn(dev,label){
+  const v=devConn(dev);
+  return h("button",{class:"rdp",title:v?`Zugewiesen: ${connLabel(v)}\nKlick: Zuweisung ändern oder entfernen`:"Verbindung selbst zuweisen – Royal-Verbindung, eigene IP/Host oder Webadresse (wird für dieses Gerät gespeichert)",
+    onclick:e=>{e.stopPropagation();assignConn(dev);}},ic(v?"edit":"plus",10),label||null);
+}
+function assignConn(dev){
+  const cur=devConn(dev);
+  const canRoyal=!!(RL&&RL.feat.has("assign"));
+  let mode=cur&&cur.kind!=="royal"||!canRoyal?"own":"royal";
+  const body=h("div");
+  let own={type:cur&&cur.kind==="url"?"Web":cur&&cur.kind==="host"?(cur.proto||"RDP"):(dev.link&&!dev.rdp?"Web":"RDP"),
+    addr:cur&&cur.kind==="url"?cur.url:cur&&cur.kind==="host"?cur.host:"",user:cur&&cur.user||""};
+  const save=v=>{setDevConn(dev,v);m.close();toast(v?`„${dev.name}“ → ${connLabel(v)}`:`Zuweisung für „${dev.name}“ entfernt`,v?"check":"x");};
+  function draw(){
+    body.innerHTML="";
+    body.append(h("div",{style:"font-size:12px;color:var(--t2);margin-bottom:12px"},
+      "Gerät ",h("b",null,dev.name),cur?` · bisher: ${connLabel(cur)}`:" · noch nichts zugewiesen"));
+    if(canRoyal)body.append(h("div",{style:"display:flex;gap:6px;margin-bottom:12px"},
+      btn("Royal-Verbindung",mode==="royal"?"primary sm":"sm",()=>{mode="royal";draw();},"search"),
+      btn("Eigene Adresse",mode==="own"?"primary sm":"sm",()=>{mode="own";draw();},"edit")));
+    if(mode==="royal"){
+      const q=h("input",{class:"in",placeholder:"Verbindung suchen (Name, Host, IP, Ordner) …",style:"width:100%"});
+      const list=h("div",{style:"margin-top:8px;max-height:340px;overflow:auto"});
+      let t=null,seq=0;
+      const load=()=>{const my=++seq;list.innerHTML="";list.append(h("div",{style:"font-size:11px;color:var(--t3);padding:6px"},"Suche …"));
+        RL.call("conns",{q:q.value,cust:ACTIVE?ACTIVE.custName:"",docKey:((royalDocOf(ACTIVE)||{}).key)||""}).then(rows=>{
+          if(my!==seq)return;list.innerHTML="";
+          if(!rows.length){list.append(h("div",{style:"font-size:11px;color:var(--t3);padding:6px"},"Keine Verbindung gefunden – ist das Kundendokument im Launcher geladen?"));return;}
+          rows.forEach(r=>list.append(h("div",{class:"pickrow",title:[r.host,r.user?"Benutzer: "+r.user:"",(r.doc+" "+(r.path||"")).trim()].filter(Boolean).join("\n"),
+            style:"display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:7px;cursor:pointer;"+(cur&&cur.key===r.key?"background:var(--b2)":""),
+            onmouseenter:e=>e.currentTarget.style.background="var(--b2)",onmouseleave:e=>e.currentTarget.style.background=cur&&cur.key===r.key?"var(--b2)":"",
+            onclick:()=>save({kind:"royal",key:r.key,name:r.name,proto:r.proto,host:r.host||""})},
+            ic(PROTO_ICON[r.proto]||"server",12),h("b",{style:"font-size:12px"},r.name),
+            h("span",{style:"font-size:11px;color:var(--t3);font-family:var(--mono)"},r.host||""),
+            h("div",{class:"sp"}),h("span",{style:"font-size:10.5px;color:var(--t3)"},protoLabel(r)+(r.path?" · "+r.path:"")))));
+        }).catch(e=>{if(my!==seq)return;list.innerHTML="";list.append(h("div",{style:"color:var(--red);font-size:11px;padding:6px"},e.message));});};
+      q.oninput=()=>{clearTimeout(t);t=setTimeout(load,200);};
+      body.append(q,list);load();setTimeout(()=>q.focus(),30);
+    }else{
+      const types=RL&&RL.feat.has("assign")?["RDP","SSH","Web"]:["RDP","Web"];
+      const tSel=sel(types.map(x=>[x,x==="Web"?"Web (Browser)":x]),own.type,v=>{own.type=v;draw();});
+      const a=h("input",{class:"in",value:own.addr,style:"font-family:var(--mono)",
+        placeholder:own.type==="Web"?"https://10.0.0.1 oder firewall.kunde.local":"Host oder IP[:Port], z. B. 10.0.0.5 oder srv-dc01.kunde.local"});
+      a.oninput=()=>own.addr=a.value;
+      a.onkeydown=e=>{if(e.key==="Enter")doSave();};
+      const u=h("input",{class:"in",value:own.user,placeholder:"DOMÄNE\\Benutzer (optional – sonst Hauptadmin bzw. Abfrage)"});
+      u.oninput=()=>own.user=u.value;
+      body.append(h("div",{class:"frm"},h("span",{class:"lbl"},"Typ"),tSel,h("span",{class:"lbl"},"Adresse"),a,
+        own.type!=="Web"?h("span",{class:"lbl"},"Benutzer"):null,own.type!=="Web"?u:null));
+      body.append(h("div",{style:"font-size:10.5px;color:var(--t3);margin-top:8px"},"Wird beim Kunden für dieses Gerät gespeichert und gilt auch für künftige Wartungen."));
+      setTimeout(()=>a.focus(),30);
+    }
+  }
+  function doSave(){
+    let x=String(own.addr||"").trim();if(!x){toast("Adresse eingeben","x");return;}
+    if(own.type==="Web"){if(!/^https?:\/\//i.test(x))x="https://"+x;save({kind:"url",url:x});}
+    else save({kind:"host",proto:own.type,host:x.replace(/^(rdp|ssh):\/\//i,""),user:String(own.user||"").trim()});
+  }
+  draw();
+  const footer=[];
+  if(cur)footer.push(btn("Zuweisung entfernen","danger",()=>save(null),"trash"),h("div",{class:"sp"}));
+  footer.push(btn("Abbrechen","",()=>m.close()),btn("Speichern","primary",()=>{if(mode==="own")doSave();else m.close();},"save"));
+  const m=openModal({title:"Verbindung zuweisen",icon:"link",body,footer,wide:true});
+}
+
 function royalMatch(force){
   if(!RL||!ACTIVE)return;
   const s=ACTIVE,rd=royalDocOf(s);
-  const sig=s.id+"|"+s.custName+"|"+(rd?rd.key:"")+"|"+s.devices.map(d=>d.name+"#"+(d.rdp||"")+"#"+(d.link||"")).join("|");
+  const pinOf=d=>{const o=devConn(d);return o&&o.kind==="royal"?o.key:"";};
+  const sig=s.id+"|"+s.custName+"|"+(rd?rd.key:"")+"|"+s.devices.map(d=>d.name+"#"+(d.rdp||"")+"#"+(d.link||"")+"#"+pinOf(d)).join("|");
   if(!force&&RMATCH&&RMATCH.sig===sig)return;
   const cur=RMATCH={sig,pending:true,data:null,error:"",byName:new Map()};
   refreshRoyal();
-  RL.call("match",{cust:s.custName,docKey:rd?rd.key:"",devices:s.devices.map(d=>({name:d.name,rdp:d.rdp||"",link:d.link||""}))})
+  RL.call("match",{cust:s.custName,docKey:rd?rd.key:"",devices:s.devices.map(d=>({name:d.name,rdp:d.rdp||"",link:d.link||"",pin:pinOf(d)}))})
     .then(data=>{if(RMATCH!==cur)return;cur.pending=false;cur.data=data;(data.devices||[]).forEach(x=>cur.byName.set(x.name,x.matches||[]));refreshRoyal();
       if(data.needsLoad&&rd)royalLoadDoc(rd,false);})
     .catch(err=>{if(RMATCH!==cur)return;cur.pending=false;cur.error=err.message;refreshRoyal();});
@@ -462,11 +559,18 @@ function royalChip(m,di){
 }
 function fillRoyal(el,dev){
   el.innerHTML="";
-  if(!RMATCH||RMATCH.pending){el.append(h("span",{class:"pill",title:"Suche passende Royal-Verbindung …"},"Royal …"));return;}
-  if(RMATCH.error){el.append(h("span",{class:"pill err",title:RMATCH.error},"Royal: Fehler"));return;}
-  const ms=RMATCH.byName.get(dev.name)||[];
-  if(!ms.length){el.append(h("span",{class:"pill",title:"Keine passende Verbindung in den geladenen Royal-Dokumenten.\nTipp: Gerätename wie in Royal TS benennen oder RDP-Host/Web-Link im Struktur-Editor eintragen."},"Royal: –"));return;}
   const di=ACTIVE?ACTIVE.devices.indexOf(dev):-1;
+  const own=devConn(dev);
+  if(own&&own.kind!=="royal"){el.append(ownChip(own,di),assignBtn(dev));return;}
+  if(!RMATCH||RMATCH.pending){el.append(h("span",{class:"pill",title:"Suche passende Royal-Verbindung …"},"Royal …"));return;}
+  if(RMATCH.error){el.append(h("span",{class:"pill err",title:RMATCH.error},"Royal: Fehler"),assignBtn(dev));return;}
+  const ms=RMATCH.byName.get(dev.name)||[];
+  if(!ms.length){
+    if(own)el.append(h("span",{class:"pill",title:`Zugewiesen: ${connLabel(own)}\nDie Verbindung ist in keinem geladenen Royal-Dokument – Kundendokument im Launcher laden.`},`Royal: ${own.name} (nicht geladen)`));
+    else el.append(h("span",{class:"pill",title:"Keine passende Verbindung in den geladenen Royal-Dokumenten.\nMit „Zuweisen“ eine Royal-Verbindung, eigene IP/Host oder Webadresse festlegen."},"Royal: –"));
+    el.append(assignBtn(dev,own?null:"Zuweisen"));
+    return;
+  }
   el.append(royalChip(ms[0],di));
   if(ms[0].canStart)el.append(h("button",{class:"rdp",title:"Verbinden als … – Hauptadmin oder ein Credential des Kunden wählen (mit Suche)",
     onclick:e=>{e.stopPropagation();royalOpen(ms[0],true,di);}},ic("user",10)));
@@ -477,6 +581,7 @@ function fillRoyal(el,dev){
       {label:"    … als (Konto wählen)",icon:"user",fn:()=>royalOpen(m,true,di)}]));};
     el.append(more);
   }
+  el.append(assignBtn(dev));
 }
 function royalInfo(){
   const el=h("div",{class:"rinfo",id:"royalInfo"});
@@ -511,6 +616,8 @@ if(RL)RL.on(m=>{if(m.event==="docs"&&ACTIVE&&VIEW==="run")royalMatch(true);});
 // Eingaben im Panel kommen als Ereignisse zurück und landen hier – beide Seiten zeigen immer dasselbe.
 let wPushT=null,RUN_REDRAW=null,wRedrawT=null;
 function wTarget(dev){
+  const own=devConn(dev);
+  if(own&&own.kind!=="royal")return {kind:own.kind==="url"?"Web":(own.proto||"RDP"),label:own.url||own.host,key:""};
   const ms=(RMATCH&&!RMATCH.pending&&RMATCH.byName.get(dev.name))||[],m=ms[0];
   if(m&&m.canStart)return {kind:m.proto,label:m.name,key:m.key};
   if(dev.rdp)return {kind:"RDP",label:dev.rdp,key:""};
@@ -559,6 +666,8 @@ function openLink(url,i,panel){
 // Verbindung eines Geräts öffnen: zugeordnete Royal-Verbindung, sonst RDP-Host, sonst Web-Link
 function openDevice(i,panel){
   const dev=ACTIVE&&ACTIVE.devices[i];if(!dev)return;
+  const own=devConn(dev);
+  if(own&&own.kind!=="royal"){openOwn(own,i,false,panel);return;}
   const ms=(RMATCH&&RMATCH.byName.get(dev.name))||[];
   if(ms[0]&&ms[0].canStart){royalOpen(ms[0],false,i,panel);return;}
   if(dev.rdp){launchRdp({label:dev.name,host:dev.rdp,dev:i,panel});return;}
@@ -731,7 +840,9 @@ function buildTxt(s,empty){
   let o=`Firma: ${s.custName}`;if(s.firmaLink)o+=` <${s.firmaLink}>`;o+="\n";
   if(s.anleitung)o+=`Anleitung: <${s.anleitung}>\n`;
   o+="\n";
-  const line=(f,pre)=>{const n=f.crit?f.name+" !":f.name;const v=empty?"":(f.type==="ok"&&f.ok?"OK":String(f.value||"").replace(/\r?\n/g," / "));return `${pre} ${n} | ${v}`.trimEnd()+(v?"":" ")+"\n";};
+  const line=(f,pre)=>{const n=f.crit?f.name+" !":f.name;const val=String(f.value||"").trim().replace(/\r?\n/g," / ");
+    // OK-Feld: ein eingetragener Wert wird übernommen, sonst steht "OK" da
+    const v=empty?"":(f.type==="ok"&&f.ok&&!val?"OK":val);return `${pre} ${n} | ${v}`.trimEnd()+(v?"":" ")+"\n";};
   s.devices.forEach(dev=>{
     o+=`•${dev.name}`;if(dev.link)o+=` <${dev.link}>`;o+="\n";
     dev.items.forEach(it=>{
@@ -750,10 +861,12 @@ function buildTxt(s,empty){
 function launchRdp(t,choose){
   if(!t||!t.host){toast("Kein Host hinterlegt","x");return;}
   if(RL){
-    RL.call("openHost",Object.assign({host:t.host,label:t.label||t.host,user:t.user||"",cust:ACTIVE?ACTIVE.custName:(t.cust||""),docKey:t.docKey||((royalDocOf(ACTIVE)||{}).key)||"",choose:!!choose||royalAsk()},wDevArgs(t.dev,t.panel)))
-      .then(ok=>{if(ok!==false)toast("RDP: "+(t.label||t.host),"monitor");}).catch(e=>toast(e.message,"x"));
+    const pr=t.proto||"RDP";
+    RL.call("openHost",Object.assign({host:t.host,proto:pr,label:t.label||t.host,user:t.user||"",cust:ACTIVE?ACTIVE.custName:(t.cust||""),docKey:t.docKey||((royalDocOf(ACTIVE)||{}).key)||"",choose:!!choose||royalAsk()},wDevArgs(t.dev,t.panel)))
+      .then(ok=>{if(ok!==false)toast(pr+": "+(t.label||t.host),pr==="SSH"?"server":"monitor");}).catch(e=>toast(e.message,"x"));
     return;
   }
+  if(t.proto==="SSH"){location.href="ssh://"+(t.user?encodeURIComponent(t.user)+"@":"")+t.host;return;}
   const s=DB.settings,mode=s.rdpMode||"file";
   if(mode==="uri"){
     location.href="rdp://full%20address=s:"+encodeURIComponent(t.host)+(t.user?"&username=s:"+encodeURIComponent(t.user):"");
@@ -1261,14 +1374,13 @@ function fieldRow(f,onChange){
   }
   else{
     const ta=h("textarea",{class:"ta",rows:1,spellcheck:false,value:f.value||"",
-      placeholder:f.type==="ok"?"Bemerkung / Fehler …":"Wert eintragen …",
-      disabled:f.type==="ok"&&f.ok});
+      placeholder:f.type==="ok"?"Wert / Bemerkung …":"Wert eintragen …"});
     ta.oninput=()=>{f.value=ta.value;auto(ta);changed();};
     setTimeout(()=>auto(ta));
     wrap.append(ta);
     if(f.type==="ok"){
       const ok=h("button",{class:"okbtn"+(f.ok?" on":""),title:"Als OK markieren"},ic("check",10),"OK");
-      ok.onclick=()=>{f.ok=!f.ok;ok.classList.toggle("on",f.ok);ta.disabled=f.ok;changed();};
+      ok.onclick=()=>{f.ok=!f.ok;ok.classList.toggle("on",f.ok);changed();};
       wrap.append(ok);
     }
   }

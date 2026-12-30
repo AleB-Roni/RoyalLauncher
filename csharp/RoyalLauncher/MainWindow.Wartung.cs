@@ -124,6 +124,14 @@ namespace RoyalLauncher
                     if (c.Proto == "RDP" || c.Proto == "SSH" || c.Proto == "Web") sc += 2;
                     hits.Add((sc, c));
                 }
+                // im Wartungstool selbst zugewiesene Royal-Verbindung: immer an erster Stelle (auch außerhalb des Kundendokuments)
+                var pin = (string)d["pin"];
+                if (!string.IsNullOrEmpty(pin))
+                {
+                    hits.RemoveAll(h => ConnKey(h.C) == pin);
+                    var pc = all.FirstOrDefault(c => ConnKey(c) == pin);
+                    if (pc != null) hits.Add((200, pc));
+                }
                 var matches = new JArray(hits.OrderByDescending(h => h.Score).ThenBy(h => h.C.Name, StringComparer.CurrentCultureIgnoreCase).Take(6).Select(h => new JObject
                 {
                     ["key"] = ConnKey(h.C), ["name"] = h.C.Name, ["proto"] = h.C.Proto, ["typ"] = h.C.Typ, ["host"] = h.C.Host,
@@ -141,6 +149,22 @@ namespace RoyalLauncher
                 ["favKey"] = fav?.Key ?? "",
                 ["needsLoad"] = needsLoad,
             };
+        }
+
+        // Verbindungen zum Selbst-Zuweisen im Wartungstool: Kundendokument(e), sonst alle geladenen; Suche über alle Felder
+        JArray WartungConns(string q, string cust, string docKey)
+        {
+            var keys = !string.IsNullOrEmpty(docKey) && _docs.ContainsKey(docKey) ? new List<string> { docKey } : CustomerDocKeys(cust);
+            var pool = _docs.Values.Where(d => keys.Count == 0 || keys.Contains(d.Key)).SelectMany(d => d.Conns);
+            var terms = (q ?? "").ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var list = pool.Where(c => terms.All(t => (c.SearchAll ?? (c.Name + " " + c.Host)).ToLowerInvariant().Contains(t)))
+                .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).Take(80);
+            return new JArray(list.Select(c => new JObject
+            {
+                ["key"] = ConnKey(c), ["name"] = c.Name, ["proto"] = c.Proto, ["typ"] = c.Typ, ["host"] = c.Host,
+                ["doc"] = c.DocShort, ["path"] = c.Path, ["user"] = c.Username,
+                ["canStart"] = (c.Proto == "RDP" || c.Proto == "SSH" || c.Proto == "Web") && !string.IsNullOrEmpty(c.Host),
+            }));
         }
 
         // Alle Royal-Dokumente, die man einem Kunden zuordnen kann: Favoriten, Dokumentliste des Royal Servers, geöffnete
@@ -182,9 +206,10 @@ namespace RoyalLauncher
             {
                 switch (cmd)
                 {
-                    case "hello": reply["data"] = new JObject { ["version"] = Version, ["loaded"] = _docs.Count, ["features"] = new JArray("wstate", "webTab", "devOpen") }; break;
+                    case "hello": reply["data"] = new JObject { ["version"] = Version, ["loaded"] = _docs.Count, ["features"] = new JArray("wstate", "webTab", "devOpen", "assign") }; break;
                     case "match": reply["data"] = FindWartungMatches((string)m["cust"], m["devices"] as JArray, (string)m["docKey"]); break;
                     case "docs": reply["data"] = WartungDocs(); break;
+                    case "conns": reply["data"] = WartungConns((string)m["q"], (string)m["cust"], (string)m["docKey"]); break;
                     case "loadDoc": reply["data"] = OpenWartungDoc((string)m["key"], (string)m["name"]); break;
                     case "open":
                     {
@@ -199,15 +224,16 @@ namespace RoyalLauncher
                         // RDP-Ziele, die im Wartungstool selbst gepflegt sind: passende Royal-Verbindung bevorzugen
                         var host = (string)m["host"] ?? "";
                         var hk = HostKey(host);
+                        var proto = (string)m["proto"] == "SSH" ? "SSH" : "RDP";
                         _pendingWart = WartFromMessage(m);
-                        var c = _docs.Values.SelectMany(d => d.Conns).FirstOrDefault(x => x.Proto == "RDP" && hk != "" && HostKey(x.Host) == hk);
+                        var c = _docs.Values.SelectMany(d => d.Conns).FirstOrDefault(x => x.Proto == proto && hk != "" && HostKey(x.Host) == hk);
                         if (c == null)
                         {
                             // Kein Royal-Eintrag: Anmeldung aus dem Dokument des Kunden anbieten
                             var docKey = (string)m["docKey"];
                             if (string.IsNullOrEmpty(docKey)) docKey = CustomerDocKeys((string)m["cust"]).FirstOrDefault() ?? _doc?.Key;
                             var label = (string)m["label"];
-                            c = new ConnEntry { Name = string.IsNullOrEmpty(label) ? host : label, Host = host, Proto = "RDP", Typ = "RDP", DocKey = docKey, CredVia = "", Path = "", DocName = docKey != null && _docs.ContainsKey(docKey) ? _docs[docKey].Name : "" };
+                            c = new ConnEntry { Name = string.IsNullOrEmpty(label) ? host : label, Host = host, Proto = proto, Typ = proto, DocKey = docKey, CredVia = "", Path = "", DocName = docKey != null && _docs.ContainsKey(docKey) ? _docs[docKey].Name : "" };
                             Decorate(c, _settings.ConnFavs);
                             if ((bool?)m["choose"] != true && !_settings.AskLoginOnConnect)
                             {
